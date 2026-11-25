@@ -1,6 +1,7 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" uid="uid://1nvur34fhp3" path="res://scripts/core/grid_manager.gd" id="1_gridmgr"]
+[ext_resource type="Script" uid="uid://dutes6lkdt67r" path="res://scripts/core/main.gd" id="2_mainroot"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_floor"]
 albedo_color = Color(0.30196078, 0.25882353, 0.21960784, 1)
@@ -26,6 +27,7 @@ ambient_light_color = Color(0.32156864, 0.25882353, 0.3764706, 1)
 ambient_light_energy = 0.55
 
 [node name="Main" type="Node3D"]
+script = ExtResource("2_mainroot")
 
 [node name="GridManager" type="Node" parent="."]
 script = ExtResource("1_gridmgr")
