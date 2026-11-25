@@ -1,2 +1,5 @@
 .superpowers/sdd/
 .godot/
+.DS_Store
+assets/models/*
+!assets/models/.gitkeep
