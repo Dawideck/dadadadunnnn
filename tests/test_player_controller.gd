@@ -43,34 +43,36 @@ func _init() -> void:
 	gm2.free()
 
 	# GridEntity.move_to facing snap (feat/direction_of_movement) -----------
-	# Front of the model is local -Z, so -basis.z should equal the movement's
-	# world-space direction immediately after move_to returns (instant snap,
-	# not tweened -- checked synchronously, no frame needs to pass).
+	# move_to uses Basis.looking_at(direction, UP, true) -- use_model_front
+	# is a 180-degree correction for the current warrior/rat assets, which
+	# face +Z rather than GDD §6's nominal -Z -- so basis.z (NOT -basis.z)
+	# equals the movement's world-space direction. Checked synchronously
+	# immediately after move_to returns (instant snap, not tweened).
 	var gm3 := GridManager.new()
 	gm3._ready()
 
 	var right := GridEntity.new()
 	right.grid_position = Vector2i(2, 2)
 	right.move_to(Vector2i(3, 2), gm3) # +x
-	h.check((-right.basis.z).is_equal_approx(Vector3(1, 0, 0)), "move_to snaps facing to +x direction")
+	h.check(right.basis.z.is_equal_approx(Vector3(1, 0, 0)), "move_to snaps facing to +x direction")
 	right.free()
 
 	var down := GridEntity.new()
 	down.grid_position = Vector2i(2, 2)
 	down.move_to(Vector2i(2, 3), gm3) # +y grid -> +z world
-	h.check((-down.basis.z).is_equal_approx(Vector3(0, 0, 1)), "move_to snaps facing to +z (down-grid) direction")
+	h.check(down.basis.z.is_equal_approx(Vector3(0, 0, 1)), "move_to snaps facing to +z (down-grid) direction")
 	down.free()
 
 	var left := GridEntity.new()
 	left.grid_position = Vector2i(2, 2)
 	left.move_to(Vector2i(1, 2), gm3) # -x
-	h.check((-left.basis.z).is_equal_approx(Vector3(-1, 0, 0)), "move_to snaps facing to -x direction")
+	h.check(left.basis.z.is_equal_approx(Vector3(-1, 0, 0)), "move_to snaps facing to -x direction")
 	left.free()
 
 	var up := GridEntity.new()
 	up.grid_position = Vector2i(2, 2)
 	up.move_to(Vector2i(2, 1), gm3) # -y grid -> -z world
-	h.check((-up.basis.z).is_equal_approx(Vector3(0, 0, -1)), "move_to snaps facing to -z (up-grid) direction")
+	h.check(up.basis.z.is_equal_approx(Vector3(0, 0, -1)), "move_to snaps facing to -z (up-grid) direction")
 	up.free()
 
 	var no_move := GridEntity.new()
