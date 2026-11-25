@@ -1,0 +1,58 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" uid="uid://1nvur34fhp3" path="res://scripts/core/grid_manager.gd" id="1_gridmgr"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_floor"]
+albedo_color = Color(0.30196078, 0.25882353, 0.21960784, 1)
+roughness = 0.9
+
+[sub_resource type="BoxMesh" id="BoxMesh_floor"]
+material = SubResource("StandardMaterial3D_floor")
+size = Vector3(8, 0.2, 8)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_obstacle"]
+albedo_color = Color(0.1254902, 0.1254902, 0.15294118, 1)
+roughness = 0.8
+
+[sub_resource type="BoxMesh" id="BoxMesh_obstacle"]
+material = SubResource("StandardMaterial3D_obstacle")
+size = Vector3(0.8, 1.6, 0.8)
+
+[sub_resource type="Environment" id="Environment_dungeon"]
+background_mode = 1
+background_color = Color(0.04313726, 0.03529412, 0.05098039, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.32156864, 0.25882353, 0.3764706, 1)
+ambient_light_energy = 0.55
+
+[node name="Main" type="Node3D"]
+
+[node name="GridManager" type="Node" parent="."]
+script = ExtResource("1_gridmgr")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_dungeon")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+position = Vector3(3.5, 8, 3.5)
+rotation_degrees = Vector3(-55, -35, 0)
+shadow_enabled = true
+
+[node name="Camera3D" type="Camera3D" parent="."]
+position = Vector3(11.5, 8, 11.5)
+rotation_degrees = Vector3(-35.264, 45, 0)
+current = true
+projection = 1
+size = 11.0
+
+[node name="Floor" type="MeshInstance3D" parent="."]
+position = Vector3(3.5, -0.1, 3.5)
+mesh = SubResource("BoxMesh_floor")
+
+[node name="Obstacle_3_3" type="MeshInstance3D" parent="."]
+position = Vector3(3, 0.8, 3)
+mesh = SubResource("BoxMesh_obstacle")
+
+[node name="Obstacle_4_4" type="MeshInstance3D" parent="."]
+position = Vector3(4, 0.8, 4)
+mesh = SubResource("BoxMesh_obstacle")
