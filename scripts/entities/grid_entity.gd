@@ -10,7 +10,26 @@ extends Node3D
 
 var grid_position: Vector2i = Vector2i.ZERO
 
+## First MeshInstance3D found under this entity's visual root (placeholder or
+## loaded .glb), set by PlayerController/EnemyAI's _ready() via
+## _find_first_mesh_instance. Lets main.gd call ProceduralAnimator.damage_flash
+## on the right node without assuming a fixed child path into either the
+## procedural placeholder or an arbitrary Meshy .glb's node structure.
+var visual_mesh: MeshInstance3D
+
 var _move_tween: Tween
+
+
+## Recursively finds the first MeshInstance3D under `node` (depth-first,
+## including `node` itself). Returns null if none exists.
+func _find_first_mesh_instance(node: Node) -> MeshInstance3D:
+	if node is MeshInstance3D:
+		return node as MeshInstance3D
+	for child in node.get_children():
+		var found: MeshInstance3D = _find_first_mesh_instance(child)
+		if found != null:
+			return found
+	return null
 
 
 ## Sets grid_position instantly (before anything else happens), then tweens the

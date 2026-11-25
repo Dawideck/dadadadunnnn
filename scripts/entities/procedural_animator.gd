@@ -52,12 +52,24 @@ func lunge(target: Node3D, direction: Vector3, distance: float = 0.3, duration: 
 
 ## Briefly tints mesh's material `flash_color` then eases back to its
 ## original color, for taking damage or whiffing a rhythm-critical input.
+## Placeholder meshes (BoxMesh/CapsuleMesh built in _build_placeholder) set
+## their material directly on the mesh RESOURCE, not as a surface override, so
+## get_surface_override_material(0) alone is null for them — falling back to
+## get_active_material(0) is required or this silently does nothing useful.
+## The active material is duplicated before mutation (it may be shared by the
+## mesh resource) and the ORIGINAL override (typically null) is restored once
+## the tween finishes, instead of leaving the flash material in place forever.
 func damage_flash(mesh: MeshInstance3D, flash_color: Color = Color.RED) -> void:
-	var material: StandardMaterial3D = mesh.get_surface_override_material(0) as StandardMaterial3D
-	if material == null:
-		material = StandardMaterial3D.new()
-		mesh.set_surface_override_material(0, material)
-	var original_color: Color = material.albedo_color
+	var original_override: Material = mesh.get_surface_override_material(0)
+	var base_material: Material = original_override if original_override != null else mesh.get_active_material(0)
+	if base_material == null:
+		return
+	var flash_material: StandardMaterial3D = base_material.duplicate() as StandardMaterial3D
+	if flash_material == null:
+		return
+	mesh.set_surface_override_material(0, flash_material)
+	var original_color: Color = flash_material.albedo_color
 	var tween: Tween = mesh.create_tween()
-	tween.tween_property(material, "albedo_color", flash_color, 0.05)
-	tween.tween_property(material, "albedo_color", original_color, 0.15)
+	tween.tween_property(flash_material, "albedo_color", flash_color, 0.05)
+	tween.tween_property(flash_material, "albedo_color", original_color, 0.15)
+	tween.finished.connect(func() -> void: mesh.set_surface_override_material(0, original_override))

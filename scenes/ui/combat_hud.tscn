@@ -144,26 +144,31 @@ alignment = 1
 [node name="AttackButton" type="Button" parent="BottomBar"]
 unique_name_in_owner = true
 layout_mode = 2
+focus_mode = 0
 text = "[1] Atak (2 AP)"
 
 [node name="DefendButton" type="Button" parent="BottomBar"]
 unique_name_in_owner = true
 layout_mode = 2
+focus_mode = 0
 text = "[2] Obrona (1 AP)"
 
 [node name="SpellButton" type="Button" parent="BottomBar"]
 unique_name_in_owner = true
 layout_mode = 2
+focus_mode = 0
 text = "[3] Akord Mocy (3 AP)"
 
 [node name="ItemButton" type="Button" parent="BottomBar"]
 unique_name_in_owner = true
 layout_mode = 2
+focus_mode = 0
 text = "[4] Mikstura (1 AP, x1)"
 
 [node name="EndTurnButton" type="Button" parent="BottomBar"]
 unique_name_in_owner = true
 layout_mode = 2
+focus_mode = 0
 text = "[E] Koniec tury"
 
 [node name="EndPanel" type="Panel" parent="."]
@@ -197,6 +202,7 @@ text = "ZWYCIĘSTWO!"
 [node name="ReplayButton" type="Button" parent="EndPanel/EndVBox"]
 unique_name_in_owner = true
 layout_mode = 2
+focus_mode = 0
 size_flags_horizontal = 4
 text = "Zagraj ponownie"
 

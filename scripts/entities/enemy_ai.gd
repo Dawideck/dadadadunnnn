@@ -20,6 +20,7 @@ func _ready() -> void:
 		_build_placeholder
 	)
 	add_child(visual)
+	visual_mesh = _find_first_mesh_instance(visual)
 
 
 ## Procedural voxel placeholder: a single low brown box, used until rat.glb is

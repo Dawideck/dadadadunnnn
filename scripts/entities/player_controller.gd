@@ -21,6 +21,7 @@ func _ready() -> void:
 		_build_placeholder
 	)
 	add_child(visual)
+	visual_mesh = _find_first_mesh_instance(visual)
 
 
 ## Procedural voxel placeholder: a capsule "body" on a small box "base", used

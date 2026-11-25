@@ -38,5 +38,16 @@ func _init() -> void:
 	gm.set_obstacle(Vector2i(5, 5), false)
 	h.check(gm.is_cell_walkable(Vector2i(5, 5)), "cell walkable again once both flags cleared")
 
+	# --- Final-review fix: find_path FROM an occupied cell must still find a
+	# path (AStarGrid2D.get_id_path returns [] whenever the START point itself
+	# is solid; the rat's own occupied cell must never block pathing from it).
+	var gm2b := GridManager.new()
+	gm2b._ready()
+	gm2b.set_occupied(Vector2i(2, 2), true)
+	var path_from_occupied: Array[Vector2i] = gm2b.find_path(Vector2i(2, 2), Vector2i(2, 5))
+	h.check(not path_from_occupied.is_empty(), "find_path succeeds starting FROM an occupied cell")
+	h.check(not gm2b.is_cell_walkable(Vector2i(2, 2)), "the from cell's occupied flag is restored after find_path returns")
+	gm2b.free()
+
 	gm.free()
 	quit(h.finish())

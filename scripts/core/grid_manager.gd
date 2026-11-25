@@ -74,13 +74,22 @@ func is_cell_walkable(cell: Vector2i) -> bool:
 
 ## Orthogonal-only shortest path from "from" to "to", exclusive of neither endpoint
 ## (AStarGrid2D.get_id_path includes both). Empty if no path exists or from == to.
+## The "from" cell is never treated as solid for the duration of this query —
+## whoever's asking for a path is standing there, so their own occupied/obstacle
+## flag must not make get_id_path return empty (AStarGrid2D returns [] whenever
+## the START point itself is solid).
 func find_path(from: Vector2i, to: Vector2i) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
 	if from == to:
 		return result
 	if not is_in_bounds(from) or not is_in_bounds(to):
 		return result
+	var from_was_solid: bool = _obstacle_cells.has(from) or _occupied_cells.has(from)
+	if from_was_solid:
+		_astar_grid.set_point_solid(from, false)
 	var id_path: Array[Vector2i] = _astar_grid.get_id_path(from, to)
+	if from_was_solid:
+		_astar_grid.set_point_solid(from, true)
 	for point in id_path:
 		result.append(point)
 	return result

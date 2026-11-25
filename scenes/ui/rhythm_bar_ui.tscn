@@ -21,6 +21,7 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+mouse_filter = 2
 
 [node name="GoodZone" type="ColorRect" parent="."]
 unique_name_in_owner = true

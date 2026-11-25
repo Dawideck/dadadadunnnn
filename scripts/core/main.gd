@@ -55,6 +55,9 @@ func _ready() -> void:
 	combat_manager.state_changed.connect(_on_state_changed)
 	combat_manager.combat_ended.connect(_on_combat_ended)
 	combat_manager.turn_phase_changed.connect(_on_turn_phase_changed)
+	combat_manager.action_resolved.connect(_on_action_resolved)
+	beat_manager.beat_hit.connect(_on_beat_hit)
+	beat_manager.hit_evaluated.connect(_on_hit_evaluated)
 
 
 ## Starts the metronome exactly once, the first time combat begins, and drives
@@ -65,11 +68,58 @@ func _on_state_changed(new_state: GameTypes.GameState) -> void:
 		_combat_started = true
 		beat_manager.start()
 	elif new_state == GameTypes.GameState.COMBAT_ENEMY_TURN:
+		var hp_before: int = player.current_hp
 		combat_manager.run_enemy_turn()
+		if player.current_hp < hp_before:
+			_flash_damage(player)
 
 
 func _on_combat_ended(_victory: bool) -> void:
 	beat_manager.stop()
+
+
+## Pulses both entities in time with the metronome per CLAUDE.md §4's
+## on_beat requirement (otherwise ProceduralAnimator.pulse_on_beat is never
+## called from the real game loop).
+func _on_beat_hit(_beat_index: int) -> void:
+	var player_animator: ProceduralAnimator = player.get_node_or_null("ProceduralAnimator") as ProceduralAnimator
+	var rat_animator: ProceduralAnimator = rat.get_node_or_null("ProceduralAnimator") as ProceduralAnimator
+	if player_animator != null:
+		player_animator.pulse_on_beat(player)
+	if rat_animator != null:
+		rat_animator.pulse_on_beat(rat)
+
+
+## Lunges the player toward the rat and flashes the rat's mesh red whenever a
+## non-MISS ATTACK/SPELL actually lands — a MISS is always cancelled by
+## CombatManager, so nothing should lunge or flash for it.
+func _on_action_resolved(rating: GameTypes.HitRating, action: GameTypes.ActionType) -> void:
+	if rating == GameTypes.HitRating.MISS:
+		return
+	if action != GameTypes.ActionType.ATTACK and action != GameTypes.ActionType.SPELL:
+		return
+	var player_animator: ProceduralAnimator = player.get_node_or_null("ProceduralAnimator") as ProceduralAnimator
+	if player_animator != null:
+		var direction: Vector3 = grid_manager.grid_to_world(rat.grid_position) - player.position
+		if direction.length_squared() > 0.0:
+			player_animator.lunge(player, direction.normalized())
+	_flash_damage(rat)
+
+
+## Critical rhythm miss also gets the damage-flash cue on the player, per GDD
+## §5's "czerwony błysk... przy otrzymaniu obrażeń lub krytycznym pudle
+## rytmicznym" — the same visual cue is reused for both cases.
+func _on_hit_evaluated(rating: GameTypes.HitRating, _deviation_ms: float) -> void:
+	if rating == GameTypes.HitRating.MISS:
+		_flash_damage(player)
+
+
+## Shared helper: flashes `entity`'s visual mesh red via its ProceduralAnimator
+## child, if both exist.
+func _flash_damage(entity: GridEntity) -> void:
+	var animator: ProceduralAnimator = entity.get_node_or_null("ProceduralAnimator") as ProceduralAnimator
+	if animator != null and entity.visual_mesh != null:
+		animator.damage_flash(entity.visual_mesh)
 
 
 ## Resolves SELECTING_TARGET synchronously and identically regardless of
@@ -78,6 +128,10 @@ func _on_combat_ended(_victory: bool) -> void:
 ## adjacent cell in the last-pressed keyboard direction (irrelevant for
 ## HUD-originated MOVE selections, which don't exist in this PoC's HUD);
 ## ATTACK/SPELL target the rat; DEFEND/ITEM target the player's own cell.
+## If the computed target is rejected (e.g. ATTACK auto-targeting the rat
+## while out of its 1-cell range), cancel_selection() bounces back to
+## SELECTING_ACTION instead of leaving the player stuck in SELECTING_TARGET
+## with no input handling for that phase.
 func _on_turn_phase_changed(new_phase: GameTypes.PlayerTurnPhase) -> void:
 	if new_phase != GameTypes.PlayerTurnPhase.SELECTING_TARGET:
 		return
@@ -89,7 +143,9 @@ func _on_turn_phase_changed(new_phase: GameTypes.PlayerTurnPhase) -> void:
 			target = rat.grid_position
 		GameTypes.ActionType.DEFEND, GameTypes.ActionType.ITEM:
 			target = player.grid_position
-	combat_manager.select_target(target)
+	var ok: bool = combat_manager.select_target(target)
+	if not ok:
+		combat_manager.cancel_selection()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -114,6 +170,9 @@ func _handle_exploration_input(event: InputEvent) -> void:
 
 
 func _handle_combat_input(event: InputEvent) -> void:
+	if event.is_action_pressed("end_turn"):
+		combat_manager.end_player_turn()
+		return
 	match combat_manager.turn_phase:
 		GameTypes.PlayerTurnPhase.SELECTING_ACTION:
 			_handle_selecting_action_input(event)

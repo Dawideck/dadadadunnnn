@@ -47,10 +47,13 @@ func check_aggro(player_cell: Vector2i, rat_cell: Vector2i) -> bool:
 
 ## Step 1 of the player's two-step action flow: picks the action type and
 ## advances SELECTING_ACTION -> SELECTING_TARGET. Rejects ITEM when the player
-## has no potion charges left, leaving pending_action/turn_phase untouched and
-## emitting nothing. Returns whether the selection was accepted.
+## has no potion charges left, and rejects any action the player cannot afford
+## (current_ap below its ACTION_AP_COST), leaving pending_action/turn_phase
+## untouched and emitting nothing. Returns whether the selection was accepted.
 func select_action(action: GameTypes.ActionType) -> bool:
 	if action == GameTypes.ActionType.ITEM and player.potion_charges <= 0:
+		return false
+	if player.current_ap < ACTION_AP_COST.get(action, 0):
 		return false
 	pending_action = action
 	turn_phase = GameTypes.PlayerTurnPhase.SELECTING_TARGET
@@ -117,12 +120,12 @@ func confirm_rhythm(hit_rating: GameTypes.HitRating) -> void:
 				grid_manager.set_occupied(old_cell, false)
 				grid_manager.set_occupied(player.grid_position, true)
 			GameTypes.ActionType.ATTACK:
-				rat.current_hp -= 6
+				rat.current_hp = max(0, rat.current_hp - 6)
 				check_victory_defeat()
 			GameTypes.ActionType.DEFEND:
 				player.guarded = true
 			GameTypes.ActionType.SPELL:
-				rat.current_hp -= 10
+				rat.current_hp = max(0, rat.current_hp - 10)
 				check_victory_defeat()
 			GameTypes.ActionType.ITEM:
 				player.heal(12)

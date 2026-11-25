@@ -113,4 +113,39 @@ func _init() -> void:
 	cm9.end_player_turn()
 	h.check(cm9.state == GameTypes.GameState.COMBAT_ENEMY_TURN, "end_player_turn is a no-op when not in COMBAT_PLAYER_TURN")
 
+	# --- Final whole-branch review fix-wave regression checks ---
+
+	# Fix 1: the rat's own occupied cell (set by check_aggro) must never block
+	# it from pathing away from itself. Player and rat start 3 apart (within
+	# aggro range, farther than the rat's attack range), so after check_aggro
+	# occupies both cells, run_enemy_turn() must still move the rat toward the
+	# player instead of planning an always-empty path.
+	var gm10 := GridManager.new(); gm10._ready()
+	var cm10 := CombatManager.new()
+	cm10.grid_manager = gm10
+	cm10.player = PlayerController.new()
+	cm10.rat = EnemyAI.new()
+	cm10.player.grid_position = Vector2i(0, 0)
+	cm10.rat.grid_position = Vector2i(3, 0)
+	var rat_cell_before: Vector2i = cm10.rat.grid_position
+	h.check(cm10.check_aggro(cm10.player.grid_position, cm10.rat.grid_position) == true, "check_aggro triggers at distance 3 (<= AGGRO_RANGE 5)")
+	h.check(cm10.state == GameTypes.GameState.COMBAT_PLAYER_TURN, "check_aggro moved state to COMBAT_PLAYER_TURN")
+	cm10.run_enemy_turn()
+	h.check(cm10.rat.grid_position != rat_cell_before, "rat actually moves toward the player after aggro occupies its own cell (find_path-from-occupied-cell fix)")
+
+	# Fix 3: select_action must reject an action the player can't afford
+	# (current_ap below ACTION_AP_COST), leaving pending_action/turn_phase
+	# untouched, instead of only ever checking ITEM's potion charges.
+	var cm11 := CombatManager.new()
+	cm11.grid_manager = gm
+	cm11.player = PlayerController.new()
+	cm11.rat = EnemyAI.new()
+	cm11.player.current_ap = 1
+	var pending_action_before: GameTypes.ActionType = cm11.pending_action
+	var turn_phase_before: GameTypes.PlayerTurnPhase = cm11.turn_phase
+	var afford_result: bool = cm11.select_action(GameTypes.ActionType.SPELL)
+	h.check(afford_result == false, "select_action(SPELL) returns false when current_ap (1) < its AP cost (3)")
+	h.check(cm11.pending_action == pending_action_before, "rejected select_action leaves pending_action untouched")
+	h.check(cm11.turn_phase == turn_phase_before, "rejected select_action leaves turn_phase untouched")
+
 	quit(h.finish())

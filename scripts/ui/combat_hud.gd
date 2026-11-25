@@ -34,6 +34,7 @@ extends Control
 var _combat_manager: CombatManager
 var _beat_manager: BeatManager
 var _turn_count: int = 0
+var _combat_announced: bool = false
 
 
 func _ready() -> void:
@@ -64,9 +65,13 @@ func connect_to_managers(combat_manager: CombatManager, beat_manager: BeatManage
 
 
 func _on_state_changed(new_state: GameTypes.GameState) -> void:
+	var announce_combat_start: bool = false
 	if new_state == GameTypes.GameState.COMBAT_PLAYER_TURN:
 		_turn_count += 1
 		_right_panel.visible = true
+		if not _combat_announced:
+			_combat_announced = true
+			announce_combat_start = true
 	elif new_state == GameTypes.GameState.EXPLORATION:
 		_turn_count = 0
 		_right_panel.visible = false
@@ -75,7 +80,9 @@ func _on_state_changed(new_state: GameTypes.GameState) -> void:
 	_update_action_buttons_enabled()
 	_refresh_player_stats()
 	_refresh_rat_stats()
-	_context_hint_label.text = _context_hint_text()
+	# Transient combat-start announcement per GDD §4.1; the next phase-driven
+	# hint update (turn_phase_changed/action_resolved/etc.) naturally overwrites it.
+	_context_hint_label.text = "WALKA!" if announce_combat_start else _context_hint_text()
 
 
 func _on_turn_phase_changed(_new_phase: GameTypes.PlayerTurnPhase) -> void:
