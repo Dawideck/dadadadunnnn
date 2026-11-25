@@ -14,6 +14,7 @@ var beat_manager: BeatManager
 var combat_manager: CombatManager
 
 var _combat_started: bool = false
+var _pending_move_direction: Vector2i = Vector2i.ZERO
 
 
 func _ready() -> void:
@@ -25,6 +26,8 @@ func _ready() -> void:
 	rat = rat_scene.instantiate()
 	add_child(player)
 	add_child(rat)
+	player.position = grid_manager.grid_to_world(player.grid_position)
+	rat.position = grid_manager.grid_to_world(rat.grid_position)
 
 	beat_manager = BeatManager.new()
 	add_child(beat_manager)
@@ -51,6 +54,7 @@ func _ready() -> void:
 
 	combat_manager.state_changed.connect(_on_state_changed)
 	combat_manager.combat_ended.connect(_on_combat_ended)
+	combat_manager.turn_phase_changed.connect(_on_turn_phase_changed)
 
 
 ## Starts the metronome exactly once, the first time combat begins, and drives
@@ -66,6 +70,26 @@ func _on_state_changed(new_state: GameTypes.GameState) -> void:
 
 func _on_combat_ended(_victory: bool) -> void:
 	beat_manager.stop()
+
+
+## Resolves SELECTING_TARGET synchronously and identically regardless of
+## whether the action was selected via keyboard or an HUD button click — the
+## only auto-targeting logic in this file now lives here. MOVE targets the
+## adjacent cell in the last-pressed keyboard direction (irrelevant for
+## HUD-originated MOVE selections, which don't exist in this PoC's HUD);
+## ATTACK/SPELL target the rat; DEFEND/ITEM target the player's own cell.
+func _on_turn_phase_changed(new_phase: GameTypes.PlayerTurnPhase) -> void:
+	if new_phase != GameTypes.PlayerTurnPhase.SELECTING_TARGET:
+		return
+	var target: Vector2i
+	match combat_manager.pending_action:
+		GameTypes.ActionType.MOVE:
+			target = player.grid_position + _pending_move_direction
+		GameTypes.ActionType.ATTACK, GameTypes.ActionType.SPELL:
+			target = rat.grid_position
+		GameTypes.ActionType.DEFEND, GameTypes.ActionType.ITEM:
+			target = player.grid_position
+	combat_manager.select_target(target)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -99,15 +123,14 @@ func _handle_combat_input(event: InputEvent) -> void:
 			pass
 
 
-## Keyboard-only two-step flow simplification: action_1..4 immediately
-## auto-targets the only sensible cell (the rat for ATTACK/SPELL, the player's
-## own cell for DEFEND/ITEM) in the same keypress. move_* selects MOVE and
-## auto-targets the adjacent cell in that direction.
+## Selects the action only. Auto-targeting (for both this keyboard path and
+## any HUD button click) happens uniformly in _on_turn_phase_changed() once
+## CombatManager transitions to SELECTING_TARGET — see that handler.
 func _handle_selecting_action_input(event: InputEvent) -> void:
 	var direction: Vector2i = _move_direction_from_event(event)
 	if direction != Vector2i.ZERO:
-		if combat_manager.select_action(GameTypes.ActionType.MOVE):
-			combat_manager.select_target(player.grid_position + direction)
+		_pending_move_direction = direction
+		combat_manager.select_action(GameTypes.ActionType.MOVE)
 		return
 
 	var action: GameTypes.ActionType
@@ -122,11 +145,7 @@ func _handle_selecting_action_input(event: InputEvent) -> void:
 	else:
 		return
 
-	if combat_manager.select_action(action):
-		var auto_target: Vector2i = player.grid_position
-		if action == GameTypes.ActionType.ATTACK or action == GameTypes.ActionType.SPELL:
-			auto_target = rat.grid_position
-		combat_manager.select_target(auto_target)
+	combat_manager.select_action(action)
 
 
 func _handle_awaiting_beat_confirm_input(event: InputEvent) -> void:
