@@ -39,4 +39,78 @@ func _init() -> void:
 	h.check(cm4.player.current_hp == 20, "MISS on ITEM does not heal")
 	h.check(cm4.player.current_ap == 3, "MISS applies flat -1 AP stumble only")
 
+	# --- Fix-round regression checks (task 11 review findings) ---
+
+	# Fix 1: turn_phase resets to SELECTING_ACTION after run_enemy_turn, not
+	# stuck at AWAITING_BEAT_CONFIRM from the previous player turn.
+	var gm5 := GridManager.new(); gm5._ready()
+	var cm5 := CombatManager.new()
+	cm5.grid_manager = gm5
+	cm5.player = PlayerController.new()
+	cm5.rat = EnemyAI.new()
+	cm5.rat.grid_position = Vector2i(5, 5)
+	cm5.player.grid_position = Vector2i(0, 0)
+	cm5.turn_phase = GameTypes.PlayerTurnPhase.AWAITING_BEAT_CONFIRM
+	cm5.state = GameTypes.GameState.COMBAT_ENEMY_TURN
+	cm5.run_enemy_turn()
+	h.check(cm5.turn_phase == GameTypes.PlayerTurnPhase.SELECTING_ACTION, "run_enemy_turn resets turn_phase to SELECTING_ACTION")
+
+	# Fix 2: guarded damage from the rat's attack is exactly 2 (20 -> 18), not 1
+	# (compute_attack_damage must be called with false; take_damage alone halves).
+	var gm6 := GridManager.new(); gm6._ready()
+	var cm6 := CombatManager.new()
+	cm6.grid_manager = gm6
+	cm6.player = PlayerController.new()
+	cm6.rat = EnemyAI.new()
+	cm6.player.grid_position = Vector2i(0, 0)
+	cm6.rat.grid_position = Vector2i(1, 0)
+	cm6.player.guarded = true
+	cm6.player.current_hp = 20
+	cm6.state = GameTypes.GameState.COMBAT_ENEMY_TURN
+	cm6.run_enemy_turn()
+	h.check(cm6.player.current_hp == 18, "guarded rat attack deals exactly 2 damage (20 -> 18), not double-halved to 1")
+
+	# Fix 3: select_target rejects an invalid MOVE target (obstacle cell) and
+	# leaves turn_phase unchanged.
+	var gm7 := GridManager.new(); gm7._ready()
+	var cm7 := CombatManager.new()
+	cm7.grid_manager = gm7
+	cm7.player = PlayerController.new()
+	cm7.rat = EnemyAI.new()
+	cm7.player.grid_position = Vector2i(2, 3)
+	cm7.rat.grid_position = Vector2i(6, 6)
+	cm7.pending_action = GameTypes.ActionType.MOVE
+	cm7.turn_phase = GameTypes.PlayerTurnPhase.SELECTING_TARGET
+	var rejected: bool = cm7.select_target(Vector2i(3, 3))
+	h.check(rejected == false, "select_target rejects an obstacle cell for MOVE")
+	h.check(cm7.turn_phase == GameTypes.PlayerTurnPhase.SELECTING_TARGET, "turn_phase stays SELECTING_TARGET after a rejected target")
+
+	# Fix 3: select_target accepts a valid adjacent, walkable MOVE target.
+	var accepted: bool = cm7.select_target(Vector2i(2, 4))
+	h.check(accepted == true, "select_target accepts an adjacent, walkable MOVE target")
+	h.check(cm7.turn_phase == GameTypes.PlayerTurnPhase.AWAITING_BEAT_CONFIRM, "turn_phase advances to AWAITING_BEAT_CONFIRM after a valid target")
+
+	# Fix 3: select_action(ITEM) is rejected when potion_charges == 0.
+	var cm8 := CombatManager.new()
+	cm8.grid_manager = gm
+	cm8.player = PlayerController.new()
+	cm8.rat = EnemyAI.new()
+	cm8.player.potion_charges = 0
+	var item_result: bool = cm8.select_action(GameTypes.ActionType.ITEM)
+	h.check(item_result == false, "select_action(ITEM) returns false when potion_charges == 0")
+
+	# Fix 4: end_player_turn transitions COMBAT_PLAYER_TURN -> COMBAT_ENEMY_TURN
+	# and resets turn_phase; calling it again in COMBAT_ENEMY_TURN is a no-op.
+	var cm9 := CombatManager.new()
+	cm9.grid_manager = gm
+	cm9.player = PlayerController.new()
+	cm9.rat = EnemyAI.new()
+	cm9.state = GameTypes.GameState.COMBAT_PLAYER_TURN
+	cm9.turn_phase = GameTypes.PlayerTurnPhase.SELECTING_TARGET
+	cm9.end_player_turn()
+	h.check(cm9.state == GameTypes.GameState.COMBAT_ENEMY_TURN, "end_player_turn transitions COMBAT_PLAYER_TURN -> COMBAT_ENEMY_TURN")
+	h.check(cm9.turn_phase == GameTypes.PlayerTurnPhase.SELECTING_ACTION, "end_player_turn resets turn_phase to SELECTING_ACTION")
+	cm9.end_player_turn()
+	h.check(cm9.state == GameTypes.GameState.COMBAT_ENEMY_TURN, "end_player_turn is a no-op when not in COMBAT_PLAYER_TURN")
+
 	quit(h.finish())
