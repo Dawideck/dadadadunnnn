@@ -1,0 +1,206 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" uid="uid://c36oful120guh" path="res://scripts/ui/combat_hud.gd" id="1_hud"]
+
+[node name="CombatHUD" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("1_hud")
+
+[node name="TopBar" type="HBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 16.0
+offset_top = 12.0
+offset_right = -16.0
+offset_bottom = 44.0
+theme_override_constants/separation = 32
+
+[node name="TurnCounterLabel" type="Label" parent="TopBar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Tura: -"
+
+[node name="ModeLabel" type="Label" parent="TopBar"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+horizontal_alignment = 1
+text = "Eksploracja"
+
+[node name="BpmLabel" type="Label" parent="TopBar"]
+unique_name_in_owner = true
+layout_mode = 2
+horizontal_alignment = 2
+text = "110 BPM"
+
+[node name="LeftPanel" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 4
+anchor_top = 0.0
+anchor_bottom = 0.0
+offset_left = 16.0
+offset_top = 56.0
+offset_right = 220.0
+offset_bottom = 180.0
+theme_override_constants/separation = 4
+
+[node name="PlayerNameLabel" type="Label" parent="LeftPanel"]
+layout_mode = 2
+text = "Wojownik"
+
+[node name="HpLabel" type="Label" parent="LeftPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "HP: 30/30"
+
+[node name="HpBar" type="ProgressBar" parent="LeftPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+max_value = 30.0
+value = 30.0
+show_percentage = false
+
+[node name="ApLabel" type="Label" parent="LeftPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "AP: 4/4"
+
+[node name="ApPips" type="HBoxContainer" parent="LeftPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="GuardedLabel" type="Label" parent="LeftPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+modulate = Color(0.4, 0.8, 1, 1)
+text = "OSŁONA"
+
+[node name="RightPanel" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 6
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -220.0
+offset_top = 56.0
+offset_right = -16.0
+offset_bottom = 140.0
+theme_override_constants/separation = 4
+alignment = 0
+
+[node name="RatNameLabel" type="Label" parent="RightPanel"]
+layout_mode = 2
+horizontal_alignment = 2
+text = "Szczur"
+
+[node name="RatHpLabel" type="Label" parent="RightPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+horizontal_alignment = 2
+text = "HP: 18/18"
+
+[node name="RatHpBar" type="ProgressBar" parent="RightPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+max_value = 18.0
+value = 18.0
+show_percentage = false
+
+[node name="ContextHintLabel" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 12
+anchor_left = 0.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = -108.0
+offset_right = -16.0
+offset_bottom = -84.0
+horizontal_alignment = 1
+text = "Podejdź do szczura, aby rozpocząć walkę."
+
+[node name="BottomBar" type="HBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 12
+anchor_left = 0.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = -72.0
+offset_right = -16.0
+offset_bottom = -16.0
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="AttackButton" type="Button" parent="BottomBar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "[1] Atak (2 AP)"
+
+[node name="DefendButton" type="Button" parent="BottomBar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "[2] Obrona (1 AP)"
+
+[node name="SpellButton" type="Button" parent="BottomBar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "[3] Akord Mocy (3 AP)"
+
+[node name="ItemButton" type="Button" parent="BottomBar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "[4] Mikstura (1 AP, x1)"
+
+[node name="EndTurnButton" type="Button" parent="BottomBar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "[E] Koniec tury"
+
+[node name="EndPanel" type="Panel" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="EndVBox" type="VBoxContainer" parent="EndPanel"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -140.0
+offset_top = -40.0
+offset_right = 140.0
+offset_bottom = 40.0
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="ResultLabel" type="Label" parent="EndPanel/EndVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+horizontal_alignment = 1
+text = "ZWYCIĘSTWO!"
+
+[node name="ReplayButton" type="Button" parent="EndPanel/EndVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 4
+text = "Zagraj ponownie"
+
+[node name="HintRevertTimer" type="Timer" parent="."]
+unique_name_in_owner = true
+wait_time = 1.2
+one_shot = true

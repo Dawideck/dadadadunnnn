@@ -1,0 +1,244 @@
+class_name CombatHUD
+extends Control
+
+## Pure display layer for the player-vs-rat encounter. Every label/bar/button
+## update happens inside a signal handler wired by connect_to_managers() —
+## this node never polls CombatManager/BeatManager state in _process(). It
+## reads PlayerController/EnemyAI fields only to render them; it holds no
+## combat math of its own (AP costs, damage, hit-rating logic all stay in
+## CombatManager/BeatManager — this file only calls their small public API:
+## select_action()/end_player_turn()).
+
+@onready var _turn_counter_label: Label = %TurnCounterLabel
+@onready var _mode_label: Label = %ModeLabel
+@onready var _bpm_label: Label = %BpmLabel
+@onready var _hp_label: Label = %HpLabel
+@onready var _hp_bar: ProgressBar = %HpBar
+@onready var _ap_label: Label = %ApLabel
+@onready var _ap_pips: HBoxContainer = %ApPips
+@onready var _guarded_label: Label = %GuardedLabel
+@onready var _right_panel: VBoxContainer = %RightPanel
+@onready var _rat_hp_label: Label = %RatHpLabel
+@onready var _rat_hp_bar: ProgressBar = %RatHpBar
+@onready var _context_hint_label: Label = %ContextHintLabel
+@onready var _attack_button: Button = %AttackButton
+@onready var _defend_button: Button = %DefendButton
+@onready var _spell_button: Button = %SpellButton
+@onready var _item_button: Button = %ItemButton
+@onready var _end_turn_button: Button = %EndTurnButton
+@onready var _end_panel: Panel = %EndPanel
+@onready var _result_label: Label = %ResultLabel
+@onready var _replay_button: Button = %ReplayButton
+@onready var _hint_revert_timer: Timer = %HintRevertTimer
+
+var _combat_manager: CombatManager
+var _beat_manager: BeatManager
+var _turn_count: int = 0
+
+
+func _ready() -> void:
+	_replay_button.pressed.connect(_on_replay_pressed)
+	_attack_button.pressed.connect(_on_attack_pressed)
+	_defend_button.pressed.connect(_on_defend_pressed)
+	_spell_button.pressed.connect(_on_spell_pressed)
+	_item_button.pressed.connect(_on_item_pressed)
+	_end_turn_button.pressed.connect(_on_end_turn_pressed)
+	_hint_revert_timer.timeout.connect(_on_hint_revert_timeout)
+	_right_panel.visible = false
+	_end_panel.visible = false
+	_guarded_label.visible = false
+
+
+## Wires every manager signal this HUD displays to its internal _on_* handlers.
+## Call once after both managers exist; nothing is polled afterward.
+func connect_to_managers(combat_manager: CombatManager, beat_manager: BeatManager) -> void:
+	_combat_manager = combat_manager
+	_beat_manager = beat_manager
+	_combat_manager.state_changed.connect(_on_state_changed)
+	_combat_manager.turn_phase_changed.connect(_on_turn_phase_changed)
+	_combat_manager.action_resolved.connect(_on_action_resolved)
+	_combat_manager.combat_ended.connect(_on_combat_ended)
+	_beat_manager.beat_hit.connect(_on_beat_hit)
+	_beat_manager.hit_evaluated.connect(_on_hit_evaluated)
+	_refresh_all()
+
+
+func _on_state_changed(new_state: GameTypes.GameState) -> void:
+	if new_state == GameTypes.GameState.COMBAT_PLAYER_TURN:
+		_turn_count += 1
+		_right_panel.visible = true
+	elif new_state == GameTypes.GameState.EXPLORATION:
+		_turn_count = 0
+		_right_panel.visible = false
+	_mode_label.text = _mode_text(new_state)
+	_turn_counter_label.text = ("Tura: %d" % _turn_count) if _turn_count > 0 else "Tura: -"
+	_update_action_buttons_enabled()
+	_refresh_player_stats()
+	_refresh_rat_stats()
+	_context_hint_label.text = _context_hint_text()
+
+
+func _on_turn_phase_changed(_new_phase: GameTypes.PlayerTurnPhase) -> void:
+	_update_action_buttons_enabled()
+	_context_hint_label.text = _context_hint_text()
+
+
+func _on_action_resolved(_rating: GameTypes.HitRating, _action: GameTypes.ActionType) -> void:
+	_refresh_player_stats()
+	_refresh_rat_stats()
+	_update_action_buttons_enabled()
+
+
+func _on_combat_ended(victory: bool) -> void:
+	_end_panel.visible = true
+	_result_label.text = "ZWYCIĘSTWO!" if victory else "PORAŻKA..."
+	_update_action_buttons_enabled()
+
+
+## No label here is tied to the raw beat itself (that pulse lives in
+## RhythmBarUI) — the BPM label gets a small flash so the HUD still visibly
+## breathes in time with the metronome.
+func _on_beat_hit(_beat_index: int) -> void:
+	_bpm_label.modulate = Color(1.0, 1.0, 1.0, 1.0)
+	var tween: Tween = create_tween()
+	tween.tween_property(_bpm_label, "modulate", Color(0.7, 0.7, 0.7, 1.0), 0.15)
+
+
+func _on_hit_evaluated(rating: GameTypes.HitRating, _deviation_ms: float) -> void:
+	_context_hint_label.text = _hit_rating_text(rating)
+	_hint_revert_timer.start()
+
+
+func _on_hint_revert_timeout() -> void:
+	_context_hint_label.text = _context_hint_text()
+
+
+func _on_replay_pressed() -> void:
+	get_tree().reload_current_scene()
+
+
+func _on_attack_pressed() -> void:
+	if _combat_manager != null:
+		_combat_manager.select_action(GameTypes.ActionType.ATTACK)
+
+
+func _on_defend_pressed() -> void:
+	if _combat_manager != null:
+		_combat_manager.select_action(GameTypes.ActionType.DEFEND)
+
+
+func _on_spell_pressed() -> void:
+	if _combat_manager != null:
+		_combat_manager.select_action(GameTypes.ActionType.SPELL)
+
+
+func _on_item_pressed() -> void:
+	if _combat_manager != null:
+		_combat_manager.select_action(GameTypes.ActionType.ITEM)
+
+
+func _on_end_turn_pressed() -> void:
+	if _combat_manager != null:
+		_combat_manager.end_player_turn()
+
+
+func _refresh_all() -> void:
+	_mode_label.text = _mode_text(_combat_manager.state)
+	_refresh_player_stats()
+	_refresh_rat_stats()
+	_update_action_buttons_enabled()
+	_context_hint_label.text = _context_hint_text()
+
+
+func _refresh_player_stats() -> void:
+	var player: PlayerController = _combat_manager.player
+	if player == null:
+		return
+	_hp_label.text = "HP: %d/%d" % [player.current_hp, player.max_hp]
+	_hp_bar.max_value = player.max_hp
+	_hp_bar.value = player.current_hp
+	_ap_label.text = "AP: %d/%d" % [player.current_ap, player.max_ap]
+	_update_ap_pips(player.current_ap, player.max_ap)
+	_guarded_label.visible = player.guarded
+	_item_button.text = "[4] Mikstura (1 AP, x%d)" % player.potion_charges
+
+
+func _refresh_rat_stats() -> void:
+	var rat: EnemyAI = _combat_manager.rat
+	if rat == null:
+		return
+	_rat_hp_label.text = "HP: %d/%d" % [rat.current_hp, rat.max_hp]
+	_rat_hp_bar.max_value = rat.max_hp
+	_rat_hp_bar.value = rat.current_hp
+
+
+func _update_ap_pips(current_ap: int, max_ap: int) -> void:
+	for child in _ap_pips.get_children():
+		child.queue_free()
+	for i in range(max_ap):
+		var pip: ColorRect = ColorRect.new()
+		pip.custom_minimum_size = Vector2(16, 16)
+		pip.color = Color(0.95, 0.8, 0.2) if i < current_ap else Color(0.25, 0.25, 0.25)
+		_ap_pips.add_child(pip)
+
+
+func _update_action_buttons_enabled() -> void:
+	if _combat_manager == null:
+		return
+	var player: PlayerController = _combat_manager.player
+	var in_action_phase: bool = _combat_manager.state == GameTypes.GameState.COMBAT_PLAYER_TURN \
+			and _combat_manager.turn_phase == GameTypes.PlayerTurnPhase.SELECTING_ACTION
+	_attack_button.disabled = not in_action_phase
+	_defend_button.disabled = not in_action_phase
+	_spell_button.disabled = not in_action_phase
+	_item_button.disabled = not in_action_phase or player == null or player.potion_charges <= 0
+	_end_turn_button.disabled = _combat_manager.state != GameTypes.GameState.COMBAT_PLAYER_TURN
+
+
+func _mode_text(state: GameTypes.GameState) -> String:
+	match state:
+		GameTypes.GameState.EXPLORATION:
+			return "Eksploracja"
+		GameTypes.GameState.COMBAT_PLAYER_TURN:
+			return "Twoja tura"
+		GameTypes.GameState.COMBAT_ENEMY_TURN:
+			return "Tura przeciwnika"
+		GameTypes.GameState.VICTORY:
+			return "Zwycięstwo"
+		GameTypes.GameState.DEFEAT:
+			return "Porażka"
+	return ""
+
+
+func _context_hint_text() -> String:
+	if _combat_manager == null:
+		return ""
+	match _combat_manager.state:
+		GameTypes.GameState.EXPLORATION:
+			return "Podejdź do szczura, aby rozpocząć walkę."
+		GameTypes.GameState.COMBAT_ENEMY_TURN:
+			return "Tura przeciwnika..."
+		GameTypes.GameState.VICTORY:
+			return "Zwycięstwo!"
+		GameTypes.GameState.DEFEAT:
+			return "Porażka..."
+		GameTypes.GameState.COMBAT_PLAYER_TURN:
+			match _combat_manager.turn_phase:
+				GameTypes.PlayerTurnPhase.SELECTING_ACTION:
+					return "Wybierz akcję: [1]-[4], albo [E] by zakończyć turę."
+				GameTypes.PlayerTurnPhase.SELECTING_TARGET:
+					return "Wybierz cel na siatce."
+				GameTypes.PlayerTurnPhase.AWAITING_BEAT_CONFIRM:
+					return "Zatwierdź w rytm!"
+	return ""
+
+
+func _hit_rating_text(rating: GameTypes.HitRating) -> String:
+	match rating:
+		GameTypes.HitRating.PERFECT:
+			return "PERFECT!"
+		GameTypes.HitRating.GOOD:
+			return "GOOD"
+		GameTypes.HitRating.MISS:
+			return "MISS"
+	return ""
