@@ -36,8 +36,18 @@ func _find_first_mesh_instance(node: Node) -> MeshInstance3D:
 ## node's visual position to the target cell's world position over `duration`
 ## seconds. Logic reading grid_position right after this call sees the new cell
 ## immediately, regardless of how long the visual tween takes to finish.
+##
+## Also snaps the entity's facing to the direction of this move, instantly, in
+## the same frame the move starts (not animated/tweened) -- front of the model
+## is local -Z, per the project's Meshy-asset convention.
 func move_to(target_cell: Vector2i, grid_manager: GridManager, duration: float = 0.3) -> void:
+	var previous_cell: Vector2i = grid_position
 	grid_position = target_cell
+
+	var delta: Vector2i = target_cell - previous_cell
+	if delta != Vector2i.ZERO:
+		var direction: Vector3 = Vector3(delta.x, 0.0, delta.y)
+		basis = Basis.looking_at(direction, Vector3.UP)
 
 	var target_world: Vector3 = grid_manager.grid_to_world(target_cell)
 

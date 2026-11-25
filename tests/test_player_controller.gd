@@ -42,4 +42,44 @@ func _init() -> void:
 	ge.free()
 	gm2.free()
 
+	# GridEntity.move_to facing snap (feat/direction_of_movement) -----------
+	# Front of the model is local -Z, so -basis.z should equal the movement's
+	# world-space direction immediately after move_to returns (instant snap,
+	# not tweened -- checked synchronously, no frame needs to pass).
+	var gm3 := GridManager.new()
+	gm3._ready()
+
+	var right := GridEntity.new()
+	right.grid_position = Vector2i(2, 2)
+	right.move_to(Vector2i(3, 2), gm3) # +x
+	h.check((-right.basis.z).is_equal_approx(Vector3(1, 0, 0)), "move_to snaps facing to +x direction")
+	right.free()
+
+	var down := GridEntity.new()
+	down.grid_position = Vector2i(2, 2)
+	down.move_to(Vector2i(2, 3), gm3) # +y grid -> +z world
+	h.check((-down.basis.z).is_equal_approx(Vector3(0, 0, 1)), "move_to snaps facing to +z (down-grid) direction")
+	down.free()
+
+	var left := GridEntity.new()
+	left.grid_position = Vector2i(2, 2)
+	left.move_to(Vector2i(1, 2), gm3) # -x
+	h.check((-left.basis.z).is_equal_approx(Vector3(-1, 0, 0)), "move_to snaps facing to -x direction")
+	left.free()
+
+	var up := GridEntity.new()
+	up.grid_position = Vector2i(2, 2)
+	up.move_to(Vector2i(2, 1), gm3) # -y grid -> -z world
+	h.check((-up.basis.z).is_equal_approx(Vector3(0, 0, -1)), "move_to snaps facing to -z (up-grid) direction")
+	up.free()
+
+	var no_move := GridEntity.new()
+	no_move.grid_position = Vector2i(4, 4)
+	var basis_before := no_move.basis
+	no_move.move_to(Vector2i(4, 4), gm3) # zero delta, same cell
+	h.check(no_move.basis.is_equal_approx(basis_before), "move_to with zero delta leaves facing untouched (no divide-by-zero/NaN)")
+	no_move.free()
+
+	gm3.free()
+
 	quit(h.finish())
