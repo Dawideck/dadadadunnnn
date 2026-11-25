@@ -11,8 +11,8 @@ signal highlight_cleared()
 const STATIC_OBSTACLES: Array[Vector2i] = [Vector2i(3, 3), Vector2i(4, 4)]
 
 var _astar_grid: AStarGrid2D = AStarGrid2D.new()
-var _obstacle_cells: Dictionary = {}
-var _occupied_cells: Dictionary = {}
+var _obstacle_cells: Dictionary[Vector2i, bool] = {}
+var _occupied_cells: Dictionary[Vector2i, bool] = {}
 
 
 func _ready() -> void:
@@ -80,9 +80,9 @@ func find_path(from: Vector2i, to: Vector2i) -> Array[Vector2i]:
 		return result
 	if not is_in_bounds(from) or not is_in_bounds(to):
 		return result
-	var id_path: Array = _astar_grid.get_id_path(from, to)
+	var id_path: Array[Vector2i] = _astar_grid.get_id_path(from, to)
 	for point in id_path:
-		result.append(point as Vector2i)
+		result.append(point)
 	return result
 
 
