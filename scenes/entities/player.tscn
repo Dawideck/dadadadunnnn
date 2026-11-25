@@ -1,0 +1,11 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" uid="uid://ber6tagr8l2nm" path="res://scripts/entities/player_controller.gd" id="1_playerctrl"]
+[ext_resource type="Script" uid="uid://bhnf0kfvj5kl0" path="res://scripts/entities/procedural_animator.gd" id="2_animator"]
+
+[node name="PlayerController" type="Node3D"]
+script = ExtResource("1_playerctrl")
+grid_position = Vector2i(1, 1)
+
+[node name="ProceduralAnimator" type="Node" parent="."]
+script = ExtResource("2_animator")

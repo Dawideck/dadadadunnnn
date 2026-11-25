@@ -20,9 +20,15 @@ var _move_tween: Tween
 func move_to(target_cell: Vector2i, grid_manager: GridManager, duration: float = 0.3) -> void:
 	grid_position = target_cell
 
+	var target_world: Vector3 = grid_manager.grid_to_world(target_cell)
+
+	var animator: ProceduralAnimator = get_node_or_null("ProceduralAnimator") as ProceduralAnimator
+	if animator != null:
+		animator.jump_arc(self, position, target_world, duration)
+		return
+
 	if _move_tween != null and _move_tween.is_valid():
 		_move_tween.kill()
 
-	var target_world: Vector3 = grid_manager.grid_to_world(target_cell)
 	_move_tween = create_tween()
 	_move_tween.tween_property(self, "position", target_world, duration)
