@@ -86,7 +86,7 @@ func _handle_exploration_input(event: InputEvent) -> void:
 	var target: Vector2i = player.grid_position + direction
 	if grid_manager.is_cell_walkable(target):
 		player.move_to(target, grid_manager)
-	combat_manager.check_aggro(player.grid_position, rat.grid_position)
+		combat_manager.check_aggro(player.grid_position, rat.grid_position)
 
 
 func _handle_combat_input(event: InputEvent) -> void:
