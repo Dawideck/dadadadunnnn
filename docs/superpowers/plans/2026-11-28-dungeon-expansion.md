@@ -478,12 +478,12 @@ var weak_rat := EnemyAI.new()
 weak_rat.grid_position = Vector2i(5, 5)
 weak_rat.current_hp = 1
 cm_room.start_room_combat(1, [weak_rat], false)
-var room_cleared_room_id: int = -99
-cm_room.room_cleared.connect(func(room_id: int) -> void: room_cleared_room_id = room_id)
+var room_cleared_box: Array = [-99] # GDScript lambdas capture locals BY VALUE, not by reference -- a plain int local reassigned inside the lambda would not be visible out here. Boxing in a one-element Array (a reference type) is the standard GDScript workaround.
+cm_room.room_cleared.connect(func(room_id: int) -> void: room_cleared_box[0] = room_id)
 weak_rat.current_hp = 0
 cm_room.check_victory_defeat()
 h.check(cm_room.state == GameTypes.GameState.EXPLORATION, "clearing a non-final room returns to EXPLORATION, not VICTORY")
-h.check(room_cleared_room_id == 1, "room_cleared fires with the cleared room's id")
+h.check(room_cleared_box[0] == 1, "room_cleared fires with the cleared room's id")
 
 # Final room victory fires combat_ended(true) and VICTORY
 var gm_final := GridManager.new(); gm_final._ready()
@@ -493,11 +493,11 @@ cm_final.player = PlayerController.new()
 var last_rat := EnemyAI.new()
 last_rat.grid_position = Vector2i(5, 5)
 cm_final.start_room_combat(3, [last_rat], true)
-var victory_fired: bool = false
-cm_final.combat_ended.connect(func(victory: bool) -> void: victory_fired = victory)
+var victory_fired_box: Array = [false] # same by-value-capture reason as room_cleared_box above
+cm_final.combat_ended.connect(func(victory: bool) -> void: victory_fired_box[0] = victory)
 last_rat.current_hp = 0
 cm_final.check_victory_defeat()
-h.check(cm_final.state == GameTypes.GameState.VICTORY and victory_fired, "clearing the final room fires VICTORY + combat_ended(true)")
+h.check(cm_final.state == GameTypes.GameState.VICTORY and victory_fired_box[0], "clearing the final room fires VICTORY + combat_ended(true)")
 
 # DEFEAT mid-queue stops the remaining enemies from acting
 var gm_interrupt := GridManager.new(); gm_interrupt._ready()
