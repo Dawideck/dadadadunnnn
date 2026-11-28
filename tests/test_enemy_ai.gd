@@ -35,6 +35,16 @@ func _init() -> void:
 	h.check(rat.compute_attack_damage(false) == 4, "unguarded damage is full 4")
 	h.check(rat.compute_attack_damage(true) == 2, "guarded damage is floored half, 2")
 
+	h.check(rat is EnemyEntity, "EnemyAI is-a EnemyEntity")
+	h.check(not rat.is_ranged, "the rat is a melee enemy")
+	var plan3: Dictionary = rat.plan_turn(Vector2i(1, 1), gm)
+	h.check(plan3["damage"] == EnemyAI.ATTACK_DAMAGE, "plan_turn's dict reports the rat's base attack damage")
+	rat.current_hp = 10
+	rat.take_damage(4)
+	h.check(rat.current_hp == 6, "EnemyEntity.take_damage reduces current_hp")
+	rat.take_damage(999)
+	h.check(rat.current_hp == 0, "take_damage clamps at 0")
+
 	rat.free()
 	gm.free()
 

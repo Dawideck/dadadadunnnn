@@ -1,13 +1,10 @@
 class_name EnemyAI
-extends GridEntity
+extends EnemyEntity
 
 ## The rat enemy. Owns aggro detection, capped movement-plan decisions, and
 ## attack-damage math only — it never applies movement or damage itself.
 ## CombatManager (a later task) is responsible for calling move_to()/
 ## take_damage() using the Dictionary plan_turn() hands back.
-
-var max_hp: int = 18
-var current_hp: int = 18
 
 const MOVE_RANGE: int = 2
 const ATTACK_DAMAGE: int = 4
@@ -15,6 +12,9 @@ const ATTACK_RANGE: int = 1
 
 
 func _ready() -> void:
+	max_hp = 18
+	current_hp = 18
+
 	var visual: Node3D = ModelLoader.load_or_placeholder(
 		"res://assets/models/rat.glb",
 		_build_placeholder
@@ -53,9 +53,11 @@ func is_aggro(player_cell: Vector2i) -> bool:
 ## pathfind with, decides how far the rat would move this turn — capped at
 ## MOVE_RANGE steps, never including the rat's own current cell — and whether
 ## it ends the turn adjacent enough to attack. Applies nothing itself.
-func plan_turn(player_cell: Vector2i, grid_manager: GridManager) -> Dictionary:
+## `room` is unused: the rat is melee and needs no room geometry, but the
+## parameter keeps its signature identical to EnemyEntity.plan_turn.
+func plan_turn(player_cell: Vector2i, grid_manager: GridManager, room: RoomData = null) -> Dictionary:
 	if grid_manager.manhattan_distance(grid_position, player_cell) == 1:
-		return {"path": [] as Array[Vector2i], "will_attack": true}
+		return {"path": [] as Array[Vector2i], "will_attack": true, "damage": compute_attack_damage(false)}
 
 	# Shortest path to whichever orthogonal neighbor of player_cell is closest.
 	var candidates: Array[Vector2i] = [
@@ -89,7 +91,7 @@ func plan_turn(player_cell: Vector2i, grid_manager: GridManager) -> Dictionary:
 	if not truncated.is_empty():
 		will_attack = grid_manager.manhattan_distance(truncated.back(), player_cell) == 1
 
-	return {"path": truncated, "will_attack": will_attack}
+	return {"path": truncated, "will_attack": will_attack, "damage": compute_attack_damage(false)}
 
 
 ## Guarded targets take floored half damage; unguarded targets take the full hit.
