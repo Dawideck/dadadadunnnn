@@ -20,11 +20,12 @@ var _height: int = GameTypes.GRID_SIZE
 ## load_dungeon() is called (e.g. the default 8x8 arena never populates
 ## this) -- callers that need tile data outside a loaded dungeon get
 ## GameTypes.TileType.WALL back from get_tile_type, treating "no data" as
-## solid. Left untyped (plain Dictionary, not Dictionary[Vector2i,
-## DungeonTileData]) because load_dungeon's own `tiles` parameter is
-## untyped per its public signature, and GDScript 4.7 raises a runtime
-## error assigning an untyped Dictionary literal into a typed one.
-var tiles: Dictionary = {}
+## solid. load_dungeon's own `new_tiles` parameter is a plain (untyped)
+## Dictionary per its public signature -- GDScript 4.7 raises a runtime
+## error assigning an untyped Dictionary literal directly into a typed
+## one, so load_dungeon copies it in key-by-key instead of reassigning
+## this var wholesale.
+var tiles: Dictionary[Vector2i, DungeonTileData] = {}
 
 
 func _ready() -> void:
@@ -111,7 +112,10 @@ func find_path(from: Vector2i, to: Vector2i) -> Array[Vector2i]:
 
 ## Replaces the default 8x8 arena with a generated dungeon's tile data.
 ## Resets obstacle/occupied state, resizes the AStarGrid2D region to
-## width x height, stores new_tiles, then marks every WALL/OBSTACLE/
+## width x height, copies new_tiles into the strictly-typed `tiles` member
+## key-by-key (new_tiles arrives as a plain Dictionary per the public
+## signature; copying per-key avoids the untyped-literal assignment that
+## GDScript 4.7 rejects at runtime), then marks every WALL/OBSTACLE/
 ## DOOR_CLOSED tile as a static obstacle so is_cell_walkable/find_path
 ## pick the dungeon's layout up for free via the existing machinery.
 func load_dungeon(new_tiles: Dictionary, width: int, height: int) -> void:
@@ -119,14 +123,16 @@ func load_dungeon(new_tiles: Dictionary, width: int, height: int) -> void:
 	_occupied_cells.clear()
 	_width = width
 	_height = height
-	tiles = new_tiles
+	tiles.clear()
+	for cell: Vector2i in new_tiles:
+		var tile: DungeonTileData = new_tiles[cell]
+		tiles[cell] = tile
 	_astar_grid.region = Rect2i(0, 0, width, height)
 	_astar_grid.cell_size = Vector2(1, 1)
 	_astar_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
 	_astar_grid.update()
 	for cell: Vector2i in tiles:
-		var tile: DungeonTileData = tiles[cell]
-		var tile_type: GameTypes.TileType = tile.tile_type
+		var tile_type: GameTypes.TileType = tiles[cell].tile_type
 		if tile_type == GameTypes.TileType.WALL or tile_type == GameTypes.TileType.OBSTACLE or tile_type == GameTypes.TileType.DOOR_CLOSED:
 			set_obstacle(cell, true)
 
