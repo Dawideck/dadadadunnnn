@@ -1,0 +1,10 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" uid="uid://lnubjwptg73i" path="res://scripts/entities/zombie_mage_ai.gd" id="1_zombiemage"]
+[ext_resource type="Script" uid="uid://bhnf0kfvj5kl0" path="res://scripts/entities/procedural_animator.gd" id="2_animator"]
+
+[node name="ZombieMageAI" type="Node3D"]
+script = ExtResource("1_zombiemage")
+
+[node name="ProceduralAnimator" type="Node" parent="."]
+script = ExtResource("2_animator")
