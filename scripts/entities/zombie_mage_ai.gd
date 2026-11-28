@@ -84,8 +84,11 @@ func _build_placeholder() -> Node3D:
 ##    fire Dark Bolt -- even if that required kiting first.
 ## 3. Else if dist == MELEE_RANGE (the kite failed to create separation, e.g.
 ##    cornered), fall back to melee.
-## 4. Else move one step toward the nearest cell that is in Dark Bolt's ring
-##    with clear LoS, attacking nothing this turn.
+## 4. Else, if no kite step was taken this turn (MOVE_RANGE is 1 cell/turn
+##    total, and a kite step already spends it), move one step toward the
+##    nearest cell that is in Dark Bolt's ring with clear LoS, attacking
+##    nothing this turn. A kite that still can't shoot ends the turn as
+##    "moved, no attack" rather than also seeking a second move.
 func plan_turn(player_cell: Vector2i, grid_manager: GridManager, room: RoomData = null) -> Dictionary:
 	var pos: Vector2i = grid_position
 	var dist: int = grid_manager.manhattan_distance(pos, player_cell)
@@ -103,11 +106,18 @@ func plan_turn(player_cell: Vector2i, grid_manager: GridManager, room: RoomData 
 	if dist == MELEE_RANGE:
 		return {"path": path, "will_attack": true, "damage": MELEE_DAMAGE, "action": "melee"}
 
-	var seek_cell: Vector2i = _find_seek_cell(pos, player_cell, grid_manager, room)
-	if seek_cell != pos:
-		var full_path: Array[Vector2i] = grid_manager.find_path(pos, seek_cell)
-		if full_path.size() > 1:
-			path.append(full_path[1])
+	# MOVE_RANGE is 1 cell per turn, total -- if the kite step above already
+	# consumed it (path is non-empty), do NOT also seek a cell this turn, even
+	# though a kited mage that's now at dist==2 but LoS-blocked falls through
+	# both checks above. A kite-then-still-can't-shoot turn is "move only, no
+	# attack" -- the seek lookup is strictly for the case where no kite was
+	# attempted at all (dist started out of range/blocked, never 1).
+	if path.is_empty():
+		var seek_cell: Vector2i = _find_seek_cell(pos, player_cell, grid_manager, room)
+		if seek_cell != pos:
+			var full_path: Array[Vector2i] = grid_manager.find_path(pos, seek_cell)
+			if full_path.size() > 1:
+				path.append(full_path[1])
 	return {"path": path, "will_attack": false, "damage": 0, "action": "none"}
 
 
