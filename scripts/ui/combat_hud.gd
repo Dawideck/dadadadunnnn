@@ -81,6 +81,7 @@ func _on_state_changed(new_state: GameTypes.GameState) -> void:
 	elif new_state == GameTypes.GameState.EXPLORATION:
 		_turn_count = 0
 		_right_panel.visible = false
+		_combat_announced = false
 	_mode_label.text = _mode_text(new_state)
 	_turn_counter_label.text = ("Tura: %d" % _turn_count) if _turn_count > 0 else "Tura: -"
 	_update_action_buttons_enabled()
@@ -204,13 +205,16 @@ func _refresh_player_stats() -> void:
 ## Rebuilds the scrollable enemy roster from scratch every call (mirrors
 ## _update_ap_pips' own rebuild-from-scratch style below) — cheap enough for
 ## this PoC's handful of enemies per room, and avoids tracking per-enemy rows
-## across kills/room transitions.
+## across kills/room transitions. Dead enemies (current_hp <= 0) are skipped
+## entirely so corpses stop appearing in the HUD list.
 func _refresh_enemy_list() -> void:
 	if _enemy_list == null:
 		return
 	for child in _enemy_list.get_children():
 		child.queue_free()
 	for enemy: EnemyEntity in _combat_manager.active_enemies:
+		if enemy.current_hp <= 0:
+			continue
 		_enemy_list.add_child(_build_enemy_row(enemy))
 
 

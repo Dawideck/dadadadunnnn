@@ -65,9 +65,15 @@ func _init() -> void:
 	cm6.active_enemies = [EnemyAI.new()]
 	cm6.active_enemies[0].grid_position = Vector2i(1, 0)
 	cm6.player.grid_position = Vector2i(0, 0)
-	cm6.player.guarded = true
 	cm6.player.current_hp = 20
 	cm6.start_room_combat(0, cm6.active_enemies, false)
+	# guarded is set AFTER start_room_combat: per this branch's C1/I1 fix,
+	# start_room_combat now resets guarded (matching finish_enemy_turn's
+	# pattern) since a fresh room's combat must never inherit a leftover
+	# GUARDED status from whatever the player was doing beforehand -- so the
+	# guard this test wants to exercise has to be applied once the room has
+	# already started, as it would be by a real DEFEND action mid-encounter.
+	cm6.player.guarded = true
 	cm6.run_enemy_turn()
 	h.check(cm6.player.current_hp == 18, "guarded rat attack deals exactly 2 damage (20 -> 18), not double-halved to 1")
 
@@ -231,5 +237,39 @@ func _init() -> void:
 	var rat_y_before: Vector2i = rat_y.grid_position
 	cm_multi.run_enemy_turn()
 	h.check(rat_x.grid_position != rat_x_before or rat_y.grid_position != rat_y_before, "at least one adjacent enemy actually moved toward the player (no self-blocking)")
+
+	# Whole-branch-review regression test (C1/I1/I2): a room-clearing kill
+	# resolved through confirm_rhythm (the real gameplay path, not a direct
+	# current_hp assignment) must leave turn_phase/AP/guard reset and both the
+	# dead enemy's and the player's cells freed by the time the NEXT room's
+	# combat starts -- not stuck at AWAITING_BEAT_CONFIRM with stale AP/target.
+	var gm_transition := GridManager.new(); gm_transition._ready()
+	var cm_transition := CombatManager.new()
+	cm_transition.grid_manager = gm_transition
+	cm_transition.player = PlayerController.new()
+	cm_transition.player.grid_position = Vector2i(0, 0)
+	var dying_rat := EnemyAI.new()
+	dying_rat.grid_position = Vector2i(1, 0)
+	dying_rat.current_hp = 1 # dies to any ATTACK (6 dmg)
+	cm_transition.start_room_combat(0, [dying_rat], false)
+	cm_transition.select_action(GameTypes.ActionType.ATTACK)
+	cm_transition.select_target(dying_rat.grid_position)
+	cm_transition.confirm_rhythm(GameTypes.HitRating.GOOD) # kills the rat, clears the room
+	h.check(cm_transition.state == GameTypes.GameState.EXPLORATION, "room-clearing kill via confirm_rhythm returns to EXPLORATION")
+	h.check(gm_transition.is_cell_walkable(dying_rat.grid_position), "the dead rat's cell is freed the instant it dies")
+	h.check(gm_transition.is_cell_walkable(cm_transition.player.grid_position), "the player's own cell is freed once the room returns to EXPLORATION")
+
+	var second_rat := EnemyAI.new()
+	second_rat.grid_position = Vector2i(5, 5)
+	cm_transition.start_room_combat(1, [second_rat], false)
+	h.check(cm_transition.turn_phase == GameTypes.PlayerTurnPhase.SELECTING_ACTION, "entering the next room's combat resets turn_phase to SELECTING_ACTION, not stuck at AWAITING_BEAT_CONFIRM")
+	h.check(cm_transition.player.current_ap == cm_transition.player.max_ap, "entering the next room's combat refills AP")
+	h.check(not cm_transition.player.guarded, "entering the next room's combat clears any leftover GUARDED status")
+
+	# Defense-in-depth: confirm_rhythm with a stale/nonexistent target must not crash.
+	cm_transition.pending_action = GameTypes.ActionType.ATTACK
+	cm_transition.pending_target = Vector2i(99, 99) # no enemy there
+	cm_transition.confirm_rhythm(GameTypes.HitRating.GOOD) # must not crash
+	h.check(true, "confirm_rhythm with a stale/no-enemy target does not crash (null-guard)")
 
 	quit(h.finish())

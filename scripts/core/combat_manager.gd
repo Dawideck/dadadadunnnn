@@ -59,10 +59,14 @@ func start_room_combat(room_id: int, enemies: Array[EnemyEntity], final_room: bo
 	active_enemies = enemies
 	is_final_room = final_room
 	active_room = room
-	state = GameTypes.GameState.COMBAT_PLAYER_TURN
 	grid_manager.set_occupied(player.grid_position, true)
 	for enemy in active_enemies:
 		grid_manager.set_occupied(enemy.grid_position, true)
+	player.clear_guard()
+	player.reset_turn()
+	turn_phase = GameTypes.PlayerTurnPhase.SELECTING_ACTION
+	state = GameTypes.GameState.COMBAT_PLAYER_TURN
+	turn_phase_changed.emit(turn_phase)
 	state_changed.emit(state)
 
 
@@ -188,13 +192,21 @@ func confirm_rhythm(hit_rating: GameTypes.HitRating) -> void:
 				grid_manager.set_occupied(old_cell, false)
 				grid_manager.set_occupied(player.grid_position, true)
 			GameTypes.ActionType.ATTACK:
-				_enemy_at(pending_target).take_damage(6)
-				check_victory_defeat()
+				var attack_target: EnemyEntity = _enemy_at(pending_target)
+				if attack_target != null:
+					attack_target.take_damage(6)
+					if attack_target.current_hp <= 0:
+						grid_manager.set_occupied(attack_target.grid_position, false)
+					check_victory_defeat()
 			GameTypes.ActionType.DEFEND:
 				player.guarded = true
 			GameTypes.ActionType.SPELL:
-				_enemy_at(pending_target).take_damage(10)
-				check_victory_defeat()
+				var spell_target: EnemyEntity = _enemy_at(pending_target)
+				if spell_target != null:
+					spell_target.take_damage(10)
+					if spell_target.current_hp <= 0:
+						grid_manager.set_occupied(spell_target.grid_position, false)
+					check_victory_defeat()
 			GameTypes.ActionType.ITEM:
 				player.heal(12)
 				player.potion_charges -= 1
@@ -296,10 +308,12 @@ func check_victory_defeat() -> void:
 		if enemy.current_hp > 0:
 			return
 	if is_final_room:
+		grid_manager.set_occupied(player.grid_position, false)
 		state = GameTypes.GameState.VICTORY
 		state_changed.emit(state)
 		combat_ended.emit(true)
 	else:
+		grid_manager.set_occupied(player.grid_position, false)
 		state = GameTypes.GameState.EXPLORATION
 		state_changed.emit(state)
 		room_cleared.emit(current_room_id)

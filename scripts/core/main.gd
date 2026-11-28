@@ -278,7 +278,9 @@ func _on_beat_hit(_beat_index: int) -> void:
 ## Lunges the player toward whichever enemy stands on pending_target and
 ## flashes its mesh red whenever a non-MISS ATTACK/SPELL actually lands -- a
 ## MISS is always cancelled by CombatManager, so nothing should lunge or
-## flash for it.
+## flash for it. If the hit was the kill blow, also hides the enemy node
+## (current_hp <= 0) so dead enemies stop appearing alive on the board --
+## CombatManager only frees the cell on the grid, it never touches visuals.
 func _on_action_resolved(rating: GameTypes.HitRating, action: GameTypes.ActionType) -> void:
 	if rating == GameTypes.HitRating.MISS:
 		return
@@ -293,6 +295,8 @@ func _on_action_resolved(rating: GameTypes.HitRating, action: GameTypes.ActionTy
 		if direction.length_squared() > 0.0:
 			player_animator.lunge(player, direction.normalized())
 	_flash_damage(target)
+	if target.current_hp <= 0:
+		target.visible = false
 
 
 ## Critical rhythm miss also gets the damage-flash cue on the player, per GDD
