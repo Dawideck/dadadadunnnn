@@ -285,7 +285,7 @@ Expected: FAIL (`EnemyEntity` not found / `take_damage` not found / `"damage"` k
 
 `EnemyEntity extends GridEntity`: the fields/method/virtual `plan_turn` from the Interfaces block above.
 
-`EnemyAI`: change `extends GridEntity` to `extends EnemyEntity`; remove its own `var max_hp: int = 18` / `var current_hp: int = 18` declarations and instead set `max_hp = 18; current_hp = 18` in `_ready()`, before the existing model-loading lines. Add `room: RoomData = null` as `plan_turn`'s third parameter (unused in the body). Add `"damage": compute_attack_damage(false)` to both returned dictionaries in `plan_turn`.
+`EnemyAI`: change `extends GridEntity` to `extends EnemyEntity`; remove its own `var max_hp: int = 18` / `var current_hp: int = 18` declarations and instead set `max_hp = 18; current_hp = 18` in `_init()` — **not** `_ready()`. `_ready()` only fires once a node enters the scene tree, but every existing and planned test (`tests/test_enemy_ai.gd`, `tests/test_combat_manager.gd`, and this plan's later tasks) constructs enemies with a bare `EnemyAI.new()`/`ZombieMageAI.new()` and never adds them to a tree, relying on member-initializer-equivalent defaults being set immediately on construction — exactly what the original `var max_hp: int = 18` did and what `_init()` preserves. Add `room: RoomData = null` as `plan_turn`'s third parameter (unused in the body). Add `"damage": compute_attack_damage(false)` to both returned dictionaries in `plan_turn`.
 
 - [ ] **Step 4: Run tests to verify they pass**
 
@@ -369,7 +369,7 @@ Expected: FAIL (`ZombieMageAI` not found).
 
 - [ ] **Step 3: Implement `ZombieMageAI`**
 
-`_ready()`: `is_ranged = true; max_hp = 16; current_hp = 16`; load `res://assets/models/zombie_mage.glb` via `ModelLoader.load_or_placeholder`, falling back to a procedural purple-robed mage (`CapsuleMesh` or `CylinderMesh` body, `CylinderMesh` or cone-approximating `PrismMesh` hat, purple `StandardMaterial3D`).
+`_init()`: `is_ranged = true; max_hp = 16; current_hp = 16` — set here, **not** in `_ready()`, for the same reason as `EnemyAI` (Task 3): tests construct `ZombieMageAI.new()` directly without adding it to a scene tree, and `_ready()` never fires in that case. `_ready()`: load `res://assets/models/zombie_mage.glb` via `ModelLoader.load_or_placeholder`, falling back to a procedural purple-robed mage (`CapsuleMesh` or `CylinderMesh` body, `CylinderMesh` or cone-approximating `PrismMesh` hat, purple `StandardMaterial3D`) — this part stays in `_ready()` since it adds child visual nodes, matching `PlayerController`/`EnemyAI`'s existing convention.
 
 `plan_turn(player_cell, grid_manager, room = null)`:
 
