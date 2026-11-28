@@ -38,6 +38,12 @@ layout_mode = 2
 horizontal_alignment = 2
 text = "110 BPM"
 
+[node name="RoomLabel" type="Label" parent="TopBar"]
+unique_name_in_owner = true
+layout_mode = 2
+horizontal_alignment = 2
+text = "Pokój: 1/4"
+
 [node name="LeftPanel" type="VBoxContainer" parent="."]
 layout_mode = 1
 anchors_preset = 4
@@ -90,27 +96,26 @@ anchor_right = 1.0
 offset_left = -220.0
 offset_top = 56.0
 offset_right = -16.0
-offset_bottom = 140.0
+offset_bottom = 220.0
 theme_override_constants/separation = 4
 alignment = 0
 
-[node name="RatNameLabel" type="Label" parent="RightPanel"]
+[node name="EnemyPanelTitle" type="Label" parent="RightPanel"]
 layout_mode = 2
 horizontal_alignment = 2
-text = "Szczur"
+text = "Przeciwnicy"
 
-[node name="RatHpLabel" type="Label" parent="RightPanel"]
+[node name="EnemyScroll" type="ScrollContainer" parent="RightPanel"]
 unique_name_in_owner = true
 layout_mode = 2
-horizontal_alignment = 2
-text = "HP: 18/18"
+size_flags_vertical = 3
+custom_minimum_size = Vector2(0, 160)
 
-[node name="RatHpBar" type="ProgressBar" parent="RightPanel"]
+[node name="EnemyList" type="VBoxContainer" parent="RightPanel/EnemyScroll"]
 unique_name_in_owner = true
 layout_mode = 2
-max_value = 18.0
-value = 18.0
-show_percentage = false
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
 
 [node name="ContextHintLabel" type="Label" parent="."]
 unique_name_in_owner = true
@@ -125,7 +130,7 @@ offset_top = -108.0
 offset_right = -16.0
 offset_bottom = -84.0
 horizontal_alignment = 1
-text = "Podejdź do szczura, aby rozpocząć walkę."
+text = "Eksploruj pokoje w poszukiwaniu wrogów."
 
 [node name="BottomBar" type="HBoxContainer" parent="."]
 layout_mode = 1

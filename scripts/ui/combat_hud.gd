@@ -1,10 +1,10 @@
 class_name CombatHUD
 extends Control
 
-## Pure display layer for the player-vs-rat encounter. Every label/bar/button
-## update happens inside a signal handler wired by connect_to_managers() —
-## this node never polls CombatManager/BeatManager state in _process(). It
-## reads PlayerController/EnemyAI fields only to render them; it holds no
+## Pure display layer for the player-vs-dungeon encounter. Every label/bar/
+## button update happens inside a signal handler wired by connect_to_managers()
+## — this node never polls CombatManager/BeatManager state in _process(). It
+## reads PlayerController/EnemyEntity fields only to render them; it holds no
 ## combat math of its own (AP costs, damage, hit-rating logic all stay in
 ## CombatManager/BeatManager — this file only calls their small public API:
 ## select_action()/end_player_turn()).
@@ -12,14 +12,14 @@ extends Control
 @onready var _turn_counter_label: Label = %TurnCounterLabel
 @onready var _mode_label: Label = %ModeLabel
 @onready var _bpm_label: Label = %BpmLabel
+@onready var _room_label: Label = %RoomLabel
 @onready var _hp_label: Label = %HpLabel
 @onready var _hp_bar: ProgressBar = %HpBar
 @onready var _ap_label: Label = %ApLabel
 @onready var _ap_pips: HBoxContainer = %ApPips
 @onready var _guarded_label: Label = %GuardedLabel
 @onready var _right_panel: VBoxContainer = %RightPanel
-@onready var _rat_hp_label: Label = %RatHpLabel
-@onready var _rat_hp_bar: ProgressBar = %RatHpBar
+@onready var _enemy_list: VBoxContainer = %EnemyList
 @onready var _context_hint_label: Label = %ContextHintLabel
 @onready var _attack_button: Button = %AttackButton
 @onready var _defend_button: Button = %DefendButton
@@ -35,6 +35,11 @@ var _combat_manager: CombatManager
 var _beat_manager: BeatManager
 var _turn_count: int = 0
 var _combat_announced: bool = false
+## Count of room_cleared signals received so far -- the final room never
+## emits room_cleared (it ends in combat_ended(true)/VICTORY instead), so
+## this tops out at GameTypes.ROOM_COUNT - 1 and the room label's "N/4"
+## correctly reaches N == 4 while fighting the last room.
+var _rooms_cleared: int = 0
 
 
 func _ready() -> void:
@@ -59,6 +64,7 @@ func connect_to_managers(combat_manager: CombatManager, beat_manager: BeatManage
 	_combat_manager.turn_phase_changed.connect(_on_turn_phase_changed)
 	_combat_manager.action_resolved.connect(_on_action_resolved)
 	_combat_manager.combat_ended.connect(_on_combat_ended)
+	_combat_manager.room_cleared.connect(_on_room_cleared)
 	_beat_manager.beat_hit.connect(_on_beat_hit)
 	_beat_manager.hit_evaluated.connect(_on_hit_evaluated)
 	_refresh_all()
@@ -79,7 +85,7 @@ func _on_state_changed(new_state: GameTypes.GameState) -> void:
 	_turn_counter_label.text = ("Tura: %d" % _turn_count) if _turn_count > 0 else "Tura: -"
 	_update_action_buttons_enabled()
 	_refresh_player_stats()
-	_refresh_rat_stats()
+	_refresh_enemy_list()
 	# Transient combat-start announcement per GDD §4.1; the next phase-driven
 	# hint update (turn_phase_changed/action_resolved/etc.) naturally overwrites it.
 	_context_hint_label.text = "WALKA!" if announce_combat_start else _context_hint_text()
@@ -92,7 +98,7 @@ func _on_turn_phase_changed(_new_phase: GameTypes.PlayerTurnPhase) -> void:
 
 func _on_action_resolved(_rating: GameTypes.HitRating, _action: GameTypes.ActionType) -> void:
 	_refresh_player_stats()
-	_refresh_rat_stats()
+	_refresh_enemy_list()
 	_update_action_buttons_enabled()
 
 
@@ -100,6 +106,15 @@ func _on_combat_ended(victory: bool) -> void:
 	_end_panel.visible = true
 	_result_label.text = "ZWYCIĘSTWO!" if victory else "PORAŻKA..."
 	_update_action_buttons_enabled()
+
+
+## Surfaces the room-cleared heal/door-unlock as a transient message and
+## advances the "Pokój: N/4" counter -- the dungeon-wide VICTORY case bypasses
+## this entirely (see _on_combat_ended), so _rooms_cleared only ever counts
+## non-final rooms.
+func _on_room_cleared(_room_id: int) -> void:
+	_rooms_cleared += 1
+	_refresh_room_label()
 
 
 ## No label here is tied to the raw beat itself (that pulse lives in
@@ -152,9 +167,25 @@ func _on_end_turn_pressed() -> void:
 func _refresh_all() -> void:
 	_mode_label.text = _mode_text(_combat_manager.state)
 	_refresh_player_stats()
-	_refresh_rat_stats()
+	_refresh_enemy_list()
+	_refresh_room_label()
 	_update_action_buttons_enabled()
 	_context_hint_label.text = _context_hint_text()
+
+
+## Public hook for events this HUD doesn't learn about via a manager signal
+## (e.g. main.gd granting a potion from an exploration pickup) — re-renders
+## exactly what _on_action_resolved/_on_state_changed already render.
+func refresh_player_stats() -> void:
+	_refresh_player_stats()
+
+
+## Public hook for a one-off transient announcement (e.g. "POKÓJ OCZYSZCZONY!
+## +6 HP") driven from outside this HUD's own signal handlers. Reuses the same
+## hint-revert timer as _on_hit_evaluated's PERFECT/GOOD/MISS flash.
+func show_message(text: String) -> void:
+	_context_hint_label.text = text
+	_hint_revert_timer.start()
 
 
 func _refresh_player_stats() -> void:
@@ -170,13 +201,52 @@ func _refresh_player_stats() -> void:
 	_item_button.text = "[4] Mikstura (1 AP, x%d)" % player.potion_charges
 
 
-func _refresh_rat_stats() -> void:
-	var rat: EnemyAI = _combat_manager.rat
-	if rat == null:
+## Rebuilds the scrollable enemy roster from scratch every call (mirrors
+## _update_ap_pips' own rebuild-from-scratch style below) — cheap enough for
+## this PoC's handful of enemies per room, and avoids tracking per-enemy rows
+## across kills/room transitions.
+func _refresh_enemy_list() -> void:
+	if _enemy_list == null:
 		return
-	_rat_hp_label.text = "HP: %d/%d" % [rat.current_hp, rat.max_hp]
-	_rat_hp_bar.max_value = rat.max_hp
-	_rat_hp_bar.value = rat.current_hp
+	for child in _enemy_list.get_children():
+		child.queue_free()
+	for enemy: EnemyEntity in _combat_manager.active_enemies:
+		_enemy_list.add_child(_build_enemy_row(enemy))
+
+
+func _build_enemy_row(enemy: EnemyEntity) -> VBoxContainer:
+	var row := VBoxContainer.new()
+
+	var name_label := Label.new()
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	name_label.text = _enemy_display_name(enemy)
+	row.add_child(name_label)
+
+	var hp_label := Label.new()
+	hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hp_label.text = "HP: %d/%d" % [enemy.current_hp, enemy.max_hp]
+	row.add_child(hp_label)
+
+	var hp_bar := ProgressBar.new()
+	hp_bar.max_value = enemy.max_hp
+	hp_bar.value = enemy.current_hp
+	hp_bar.show_percentage = false
+	row.add_child(hp_bar)
+
+	return row
+
+
+func _enemy_display_name(enemy: EnemyEntity) -> String:
+	if enemy is ZombieMageAI:
+		return "Zombi Mag"
+	if enemy is EnemyAI:
+		return "Szczur"
+	return "Wróg"
+
+
+func _refresh_room_label() -> void:
+	var current_room: int = mini(_rooms_cleared + 1, GameTypes.ROOM_COUNT)
+	_room_label.text = "Pokój: %d/%d" % [current_room, GameTypes.ROOM_COUNT]
 
 
 func _update_ap_pips(current_ap: int, max_ap: int) -> void:
@@ -222,7 +292,7 @@ func _context_hint_text() -> String:
 		return ""
 	match _combat_manager.state:
 		GameTypes.GameState.EXPLORATION:
-			return "Podejdź do szczura, aby rozpocząć walkę."
+			return "Eksploruj pokoje w poszukiwaniu wrogów."
 		GameTypes.GameState.COMBAT_ENEMY_TURN:
 			return "Tura przeciwnika..."
 		GameTypes.GameState.VICTORY:

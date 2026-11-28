@@ -79,3 +79,8 @@ func spend_ap(amount: int) -> void:
 ## Grants AP, clamped to max_ap.
 func gain_ap(amount: int) -> void:
 	current_ap = min(max_ap, current_ap + amount)
+
+
+## Grants potion charges, mirroring gain_ap's style.
+func gain_potion(amount: int = 1) -> void:
+	potion_charges += amount
