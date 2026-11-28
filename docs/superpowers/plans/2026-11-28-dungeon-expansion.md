@@ -628,7 +628,7 @@ git commit -m "refactor: CombatManager multi-enemy active_enemies queue and room
 
 **Interfaces:**
 - Consumes: `RoomData`, `TileData`, `DungeonGenerator` (Task 1), `GridManager.load_dungeon`/`set_door_state` (Task 2).
-- Produces: `DungeonManager.load(grid_manager: GridManager) -> Vector2i` (runs `DungeonGenerator`, calls `grid_manager.load_dungeon`, stores `rooms`/`tiles`, returns `player_start`); `DungeonManager.rooms: Array[RoomData]`; `DungeonManager.room_id_at(cell: Vector2i) -> int`; `DungeonManager.check_room_trigger(player_cell: Vector2i) -> RoomData` (returns the room at `player_cell` if its `room_id >= 0`, it isn't `cleared`, and it has at least one enemy spawn, else `null`); `DungeonManager.on_room_cleared(room_id: int) -> void` (marks that room `cleared = true` and opens every cell in its `door_cells` via `grid_manager.set_door_state(cell, true)`); `DungeonManager.try_collect_pickup(cell: Vector2i) -> String` (returns the `pickup_item` at `cell` and clears it to `""`, or `""` if none/already collected); `DungeonManager.mark_discovered(room_id: int) -> void`.
+- Produces: `DungeonManager.load(grid_manager: GridManager) -> Vector2i` (runs `DungeonGenerator`, calls `grid_manager.load_dungeon`, stores `rooms`/`tiles`, returns `player_start`); `DungeonManager.rooms: Array[RoomData]`; `DungeonManager.tiles: Dictionary` (`Vector2i -> TileData`, the same dictionary passed to `grid_manager.load_dungeon`); `DungeonManager.room_id_at(cell: Vector2i) -> int`; `DungeonManager.check_room_trigger(player_cell: Vector2i) -> RoomData` (returns the room at `player_cell` if its `room_id >= 0`, it isn't `cleared`, and it has at least one enemy spawn, else `null`); `DungeonManager.on_room_cleared(room_id: int) -> void` (marks that room `cleared = true` and opens every cell in its `door_cells` via `grid_manager.set_door_state(cell, true)`); `DungeonManager.try_collect_pickup(cell: Vector2i) -> String` (returns the `pickup_item` at `cell` and clears it to `""`, or `""` if none/already collected); `DungeonManager.mark_discovered(room_id: int) -> void`.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -704,7 +704,7 @@ git commit -m "feat: add DungeonManager for room triggers, door-opening, and pic
 
 **Interfaces:**
 - Consumes: `GameTypes.GameState` (existing), `RoomData.center()` (Task 1).
-- Produces: `CameraController.CAMERA_OFFSET: Vector3 = Vector3(8.0, 8.0, 8.0)`, `CameraController.EXPLORATION_SIZE: float = 11.0`, `CameraController.COMBAT_SIZE: float = 12.5`, `CameraController.FOLLOW_SPEED: float = 5.0`; `CameraController.target_position(state: GameTypes.GameState, player_world_pos: Vector3, room_center_world: Vector3) -> Vector3`; `CameraController.target_size(state: GameTypes.GameState) -> float`; `CameraController.lerp_step(current: Vector3, target: Vector3, speed: float, delta: float) -> Vector3`.
+- Produces: `CameraController.CAMERA_OFFSET: Vector3 = Vector3(8.0, 8.0, 8.0)`, `CameraController.EXPLORATION_SIZE: float = 11.0`, `CameraController.COMBAT_SIZE: float = 12.5`, `CameraController.FOLLOW_SPEED: float = 5.0`; `CameraController.target_position(state: GameTypes.GameState, player_world_pos: Vector3, room_center_world: Vector3) -> Vector3`; `CameraController.target_size(state: GameTypes.GameState) -> float`; `CameraController.lerp_step(current: Vector3, target: Vector3, speed: float, delta: float) -> Vector3`; `CameraController.camera: Camera3D` (field, assigned by the caller); `CameraController.apply(state: GameTypes.GameState, player_world_pos: Vector3, room_center_world: Vector3, delta: float) -> void` (not unit-tested — see Step 3 — but this is the one method `main.gd` calls every frame in Task 8).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -762,11 +762,13 @@ git commit -m "feat: add CameraController exploration/combat targeting math"
 **Files:**
 - Modify: `scenes/main.tscn`
 - Modify: `scripts/core/main.gd`
+- Modify: `scripts/entities/player_controller.gd`
 - Modify: `scripts/ui/combat_hud.gd`
 - Modify: `scenes/ui/combat_hud.tscn`
 
 **Interfaces:**
 - Consumes: every class from Tasks 1-7.
+- Produces (new, small addition needed by this task alone): `PlayerController.gain_potion(amount: int = 1) -> void` — `potion_charges += amount`, mirroring the existing `gain_ap`'s style. Add it next to `gain_ap` in `player_controller.gd`.
 - Produces: a playable multi-room dungeon. `main.gd` on `_ready()`: builds `DungeonManager`, calls `dungeon_manager.load(grid_manager)` for the player start cell, instances one `rat.tscn`/`zombie_mage.tscn` per `enemy_spawns` entry across all 4 rooms up front (hidden until their room is discovered — `visible = room.discovered` kept in sync via a `mark_discovered` call on first entry to a room's corridor/door cell), instances `CameraController` and drives it from `_process`. Exploration movement additionally calls `dungeon_manager.try_collect_pickup` (on `"health_potion"`, calls a new `PlayerController.gain_potion(1)`) and `dungeon_manager.check_room_trigger`; when it returns a room, calls `combat_manager.start_room_combat(room.id, room's enemy nodes, room.id == GameTypes.ROOM_COUNT - 1, room)` (passing the `RoomData` itself so `ZombieMageAI.plan_turn` constrains kiting/seeking to that room's bounds, not through an already-open door into a cleared room). The `COMBAT_ENEMY_TURN` handler becomes an `await`-driven coroutine stepping `combat_manager.get_enemy_turn_order()` one `run_single_enemy_turn` at a time with `await get_tree().create_timer(GameTypes.BEAT_INTERVAL).timeout` between consecutive enemies, then calls `combat_manager.finish_enemy_turn()`. A new handler for `combat_manager.room_cleared(room_id)` calls `dungeon_manager.on_room_cleared(room_id)` and `player.heal(GameTypes.ROOM_CLEAR_HEAL)`, and surfaces a `"POKÓJ OCZYSZCZONY! +6 HP"` message through `CombatHUD`. `CombatHUD` replaces its single Rat card with a scrollable list of `active_enemies` HP rows and adds a `"Pokój: N/4"` label.
 
 - [ ] **Step 1: Wire the scene tree and root script**
