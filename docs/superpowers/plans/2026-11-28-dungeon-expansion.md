@@ -357,8 +357,23 @@ func _init() -> void:
     h.check(plan4["path"].is_empty(), "cornered mage does not move")
     h.check(plan4["will_attack"] and plan4["action"] == "melee" and plan4["damage"] == ZombieMageAI.MELEE_DAMAGE, "cornered mage falls back to melee")
 
-    mage1.free(); mage2.free(); mage3.free(); mage4.free()
-    gm1.free(); gm2.free(); gm3.free(); gm4.free()
+    # Kites away when adjacent but the kite cell is STILL LoS-blocked: must not
+    # also seek a second move the same turn -- MOVE_RANGE is 1 cell/turn total,
+    # and a kite step already spent it. (All 3 of the mage's non-player
+    # neighbors end up at dist 2 after kiting -- see the geometric note in the
+    # plan body -- and each one's only path back to the player passes through
+    # the mage's own pre-kite cell, so a single obstacle there blocks LoS from
+    # every possible kite destination.)
+    var gm5 := GridManager.new(); gm5._ready()
+    var mage5 := ZombieMageAI.new()
+    mage5.grid_position = Vector2i(5, 5) # player at (5,4): dist 1
+    gm5.set_obstacle(Vector2i(5, 5), true)
+    var plan5: Dictionary = mage5.plan_turn(Vector2i(5, 4), gm5)
+    h.check(plan5["path"].size() == 1, "a kite-but-still-blocked turn moves exactly one cell (the kite step), never a second seek step on top of it")
+    h.check(not plan5["will_attack"], "a kite-but-still-blocked turn does not attack")
+
+    mage1.free(); mage2.free(); mage3.free(); mage4.free(); mage5.free()
+    gm1.free(); gm2.free(); gm3.free(); gm4.free(); gm5.free()
     quit(h.finish())
 ```
 
@@ -391,11 +406,18 @@ func plan_turn(player_cell: Vector2i, grid_manager: GridManager, room: RoomData 
     if dist == MELEE_RANGE:
         return {"path": path, "will_attack": true, "damage": MELEE_DAMAGE, "action": "melee"}
 
-    var seek_cell: Vector2i = _find_seek_cell(pos, player_cell, grid_manager, room)
-    if seek_cell != pos:
-        var full_path: Array[Vector2i] = grid_manager.find_path(pos, seek_cell)
-        if full_path.size() > 1:
-            path = [full_path[1]]
+    # MOVE_RANGE is 1 cell per turn, total -- if the kite step above already
+    # consumed it (path is non-empty), do NOT also seek a cell this turn, even
+    # though a kited mage that's now at dist==2 but LoS-blocked falls through
+    # both checks above. A kite-then-still-can't-shoot turn is "move only, no
+    # attack" -- the seek lookup is strictly for the case where no kite was
+    # attempted at all (dist started out of range/blocked, never 1).
+    if path.is_empty():
+        var seek_cell: Vector2i = _find_seek_cell(pos, player_cell, grid_manager, room)
+        if seek_cell != pos:
+            var full_path: Array[Vector2i] = grid_manager.find_path(pos, seek_cell)
+            if full_path.size() > 1:
+                path = [full_path[1]]
     return {"path": path, "will_attack": false, "damage": 0, "action": "none"}
 ```
 
