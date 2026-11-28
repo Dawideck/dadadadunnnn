@@ -11,10 +11,15 @@ const ATTACK_DAMAGE: int = 4
 const ATTACK_RANGE: int = 1
 
 
-func _ready() -> void:
+## Runs on every .new(), tree or no tree, so the rat's stats exist from
+## construction (same as the original field initializers) and never depend on
+## the node entering the scene tree.
+func _init() -> void:
 	max_hp = 18
 	current_hp = 18
 
+
+func _ready() -> void:
 	var visual: Node3D = ModelLoader.load_or_placeholder(
 		"res://assets/models/rat.glb",
 		_build_placeholder

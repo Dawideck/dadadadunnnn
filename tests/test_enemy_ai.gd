@@ -45,6 +45,11 @@ func _init() -> void:
 	rat.take_damage(999)
 	h.check(rat.current_hp == 0, "take_damage clamps at 0")
 
+	# Bare .new() with no _ready() and no scene tree: stats must already be 18/18.
+	var bare := EnemyAI.new()
+	h.check(bare.current_hp == 18 and bare.max_hp == 18, "EnemyAI.new() without _ready has 18/18 HP")
+	bare.free()
+
 	rat.free()
 	gm.free()
 
