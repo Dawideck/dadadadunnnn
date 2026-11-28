@@ -235,7 +235,7 @@ Add `var _width: int = GameTypes.GRID_SIZE`, `var _height: int = GameTypes.GRID_
 
 `set_door_state(cell, open)`: look up `tiles[cell]`, set its `tile_type` to `DOOR_OPEN`/`DOOR_CLOSED`, then call `set_obstacle(cell, not open)`.
 
-`has_line_of_sight(from, to)`: walk every grid cell the line from `from` to `to` passes through using a supercover algorithm (every cell touched by the segment, including both cells of a diagonal step — not a thin Bresenham that only picks one), excluding `from` and `to` themselves; return `false` the moment an intermediate cell's `get_tile_type` is `WALL`, `OBSTACLE`, or `DOOR_CLOSED`; otherwise `true`. Occupancy (other units) never blocks it.
+`has_line_of_sight(from, to)`: walk every grid cell the line from `from` to `to` passes through using a supercover algorithm (every cell touched by the segment, including both cells of a diagonal step — not a thin Bresenham that only picks one), excluding `from` and `to` themselves; return `false` the moment an intermediate cell is in `_obstacle_cells` (the same dictionary `set_obstacle`/`load_dungeon`/`set_door_state` already maintain as the solid-or-not source of truth — do **not** check `get_tile_type` here: `get_tile_type` defaults missing cells to `WALL`, which is correct for unloaded dungeon cells but would make every LoS check on the legacy default `_ready()` path — where `tiles` stays empty — report blocked, since `_obstacle_cells` is the one flag both the default 8x8 arena and `load_dungeon`/`set_door_state` keep accurate); otherwise `true`. Occupancy (`_occupied_cells`, i.e. other units) never blocks it — check only `_obstacle_cells`.
 
 - [ ] **Step 4: Run tests to verify they pass**
 
