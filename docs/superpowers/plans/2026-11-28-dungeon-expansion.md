@@ -399,7 +399,7 @@ func plan_turn(player_cell: Vector2i, grid_manager: GridManager, room: RoomData 
     return {"path": path, "will_attack": false, "damage": 0, "action": "none"}
 ```
 
-`_find_kite_cell(pos, player_cell, grid_manager, room) -> Vector2i`: among `pos`'s 4 orthogonal neighbors that are `is_cell_walkable` and (when `room != null`) inside `room.bounds`, return the one maximizing `manhattan_distance` to `player_cell` (tie-break: prefer one with `has_line_of_sight` to `player_cell`); if none qualify, return `pos` unchanged.
+`_find_kite_cell(pos, player_cell, grid_manager, room) -> Vector2i`: among `pos`'s 4 orthogonal neighbors that are `is_cell_walkable`, not equal to `player_cell` itself (never kite onto the player's cell — `is_cell_walkable` alone only rejects it when something has already called `grid_manager.set_occupied(player_cell, true)`, which an isolated test or speculative lookahead may not have done, so check it explicitly rather than relying on that bookkeeping), and (when `room != null`) inside `room.bounds`, return the one maximizing `manhattan_distance` to `player_cell` (tie-break: prefer one with `has_line_of_sight` to `player_cell`); if none qualify, return `pos` unchanged.
 
 `_find_seek_cell(pos, player_cell, grid_manager, room) -> Vector2i`: among cells at Manhattan distance `2..4` from `player_cell`, walkable, with clear LoS to `player_cell`, restricted to `room.bounds` when `room != null` (otherwise the full grid), return the one minimizing `manhattan_distance` to `pos`; if none qualify, return `pos` unchanged.
 
