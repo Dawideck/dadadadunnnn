@@ -4,7 +4,7 @@
 
 **Goal:** Expand the single-room PoC into a 4-room, 28x22 dungeon with a multi-enemy combat queue, Line-of-Sight-gated ranged combat, a new `ZombieMage` enemy, camera tracking, and door/room progression — while leaving the existing rhythm/AP/combat mechanics and their test suites working.
 
-**Architecture:** Pure data/logic classes (`DungeonGenerator`, `TileData`, `RoomData`) describe the dungeon and stay fully headless-testable, mirroring the existing `GridManager`/`EnemyAI` split between logic and presentation. `GridManager` gains tile-type awareness and `has_line_of_sight` on top of its existing obstacle/occupancy model, staying backward-compatible with its current default 8x8 `_ready()` so existing tests are untouched. `CombatManager` is refactored from a single `rat` reference to an `active_enemies: Array[EnemyEntity]` queue, with a new `EnemyEntity` base class shared by `EnemyAI` (melee) and the new `ZombieMageAI` (ranged) so turn-processing stays polymorphic. A new `DungeonManager` owns room/door/pickup state and is wired into `main.gd` alongside a new `CameraController`.
+**Architecture:** Pure data/logic classes (`DungeonGenerator`, `DungeonTileData`, `RoomData`) describe the dungeon and stay fully headless-testable, mirroring the existing `GridManager`/`EnemyAI` split between logic and presentation. `GridManager` gains tile-type awareness and `has_line_of_sight` on top of its existing obstacle/occupancy model, staying backward-compatible with its current default 8x8 `_ready()` so existing tests are untouched. `CombatManager` is refactored from a single `rat` reference to an `active_enemies: Array[EnemyEntity]` queue, with a new `EnemyEntity` base class shared by `EnemyAI` (melee) and the new `ZombieMageAI` (ranged) so turn-processing stays polymorphic. A new `DungeonManager` owns room/door/pickup state and is wired into `main.gd` alongside a new `CameraController`.
 
 **Tech Stack:** Godot 4.7.1 (GDScript, strict static typing), `AStarGrid2D`, `AudioStreamGenerator` (unchanged), headless `godot --headless --script` test runner with the existing `TestHarness`.
 
@@ -26,7 +26,7 @@
 
 ## Review Focus
 
-- A player standing exactly on a `DOOR_CLOSED` tile mid-corridor when the gating room clears: door-opening must update `AStarGrid2D` solidity immediately, not just the `TileData.tile_type`, or the player stays stuck. → pinned in Task 2's `set_door_state` test.
+- A player standing exactly on a `DOOR_CLOSED` tile mid-corridor when the gating room clears: door-opening must update `AStarGrid2D` solidity immediately, not just the `DungeonTileData.tile_type`, or the player stays stuck. → pinned in Task 2's `set_door_state` test.
 - `has_line_of_sight` on a perfectly diagonal line (e.g. `(0,0)` to `(3,3)`) must use a real supercover walk, not a Bresenham variant that skips corner-adjacent cells — a wall placed exactly on one of the two corner cells of a diagonal step must still block it. → pinned in Task 2's LoS tests.
 - Two `ZombieMage`s in the same room both trying to kite on the same enemy turn: the second mage's kite-candidate search must see the first mage's already-updated occupied cell (not a stale snapshot), or two mages can path onto the same tile. → pinned in Task 5's multi-enemy occupancy regression test.
 - `DEFEAT` mid-enemy-turn-queue must stop remaining enemies from acting at all (not just stop damage) — GDD §4 "natychmiast przerwij kolejkę" — an enemy later in the order must not move or consume its action. → pinned in Task 5's interrupt test.
@@ -36,7 +36,7 @@
 
 ## File Structure
 
-- **Create** `scripts/core/tile_data.gd` — `class_name TileData`: one dungeon cell's `room_id`, `tile_type`, `pickup_item`.
+- **Create** `scripts/core/tile_data.gd` — `class_name DungeonTileData`: one dungeon cell's `room_id`, `tile_type`, `pickup_item`.
 - **Create** `scripts/core/room_data.gd` — `class_name RoomData`: one room's bounds, door cells it unlocks on clear, enemy spawn list, discovered/cleared flags.
 - **Create** `scripts/core/dungeon_generator.gd` — `class_name DungeonGenerator`: pure, deterministic 28x22 layout builder. No node dependencies.
 - **Modify** `scripts/core/game_types.gd` — add `TileType` enum and dungeon-wide constants.
@@ -56,7 +56,7 @@
 
 ---
 
-### Task 1: `GameTypes` dungeon constants, `TileData`, `RoomData`, `DungeonGenerator`
+### Task 1: `GameTypes` dungeon constants, `DungeonTileData`, `RoomData`, `DungeonGenerator`
 
 **Files:**
 - Create: `scripts/core/tile_data.gd`
@@ -68,9 +68,9 @@
 **Interfaces:**
 - Consumes: nothing (pure data layer).
 - Produces: `GameTypes.TileType` enum (`FLOOR, WALL, OBSTACLE, DOOR_CLOSED, DOOR_OPEN`); `GameTypes.DUNGEON_WIDTH: int = 28`, `GameTypes.DUNGEON_HEIGHT: int = 22`, `GameTypes.ROOM_COUNT: int = 4`, `GameTypes.ROOM_CLEAR_HEAL: int = 6`.
-  `TileData` fields: `room_id: int`, `tile_type: GameTypes.TileType`, `pickup_item: String = ""`.
+  `DungeonTileData` fields: `room_id: int`, `tile_type: GameTypes.TileType`, `pickup_item: String = ""`.
   `RoomData` fields: `id: int`, `bounds: Rect2i`, `door_cells: Array[Vector2i]` (doors that unlock when *this* room clears — empty for the last room), `enemy_spawns: Array[Dictionary]` (each `{"type": String, "cell": Vector2i}`, `type` one of `"rat"`/`"zombie_mage"`), `discovered: bool = false`, `cleared: bool = false`. Method `func center() -> Vector2` (bounds center in world-ish grid coords, for `CameraController`).
-  `DungeonGenerator.generate() -> Dictionary` returning `{"tiles": Dictionary, "rooms": Array[RoomData], "player_start": Vector2i}` where `tiles` is `Dictionary[Vector2i, TileData]` covering every cell in `[0, DUNGEON_WIDTH) x [0, DUNGEON_HEIGHT)` (every non-room/non-corridor cell is `WALL`).
+  `DungeonGenerator.generate() -> Dictionary` returning `{"tiles": Dictionary, "rooms": Array[RoomData], "player_start": Vector2i}` where `tiles` is `Dictionary[Vector2i, DungeonTileData]` covering every cell in `[0, DUNGEON_WIDTH) x [0, DUNGEON_HEIGHT)` (every non-room/non-corridor cell is `WALL`).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -104,7 +104,7 @@ for room in rooms:
     for spawn in room.enemy_spawns:
         var cell: Vector2i = spawn["cell"]
         h.check(room.bounds.has_point(cell), "spawn cell lies inside its own room's bounds")
-        var tile: TileData = tiles[cell]
+        var tile: DungeonTileData = tiles[cell]
         h.check(tile.tile_type == GameTypes.TileType.FLOOR and tile.room_id == room.id, "spawn cell is FLOOR tagged with its room's id")
 
 var player_start: Vector2i = result["player_start"]
@@ -126,7 +126,7 @@ for room in rooms:
         h.check(tiles[door_cell].room_id == -1, "a door tile's room_id is -1 (corridor), not a room id")
 
 # whole grid is within bounds and defaults to WALL outside carved areas
-h.check(tiles.size() == GameTypes.DUNGEON_WIDTH * GameTypes.DUNGEON_HEIGHT, "every one of the 28x22 cells has a TileData entry")
+h.check(tiles.size() == GameTypes.DUNGEON_WIDTH * GameTypes.DUNGEON_HEIGHT, "every one of the 28x22 cells has a DungeonTileData entry")
 ```
 
 - [ ] **Step 2: Run tests to verify they fail** (classes don't exist yet)
@@ -134,7 +134,7 @@ h.check(tiles.size() == GameTypes.DUNGEON_WIDTH * GameTypes.DUNGEON_HEIGHT, "eve
 Run: `godot --headless --script res://tests/test_dungeon_generator.gd`
 Expected: FAIL (parse error — `DungeonGenerator` not found).
 
-- [ ] **Step 3: Implement `TileData`, `RoomData`, the `GameTypes` additions, and `DungeonGenerator.generate()`**
+- [ ] **Step 3: Implement `DungeonTileData`, `RoomData`, the `GameTypes` additions, and `DungeonGenerator.generate()`**
 
 Lay out the 4 rooms and their connecting corridors/doors anywhere that fits inside `28 x 22` without overlap, in room order `0 -> 1 -> 2 -> 3` (pick concrete coordinates; the tests above only pin dimensions/counts/flags, not exact positions). Fill every cell not inside a room or corridor with `WALL`. Corridors are 1-2 cells wide, `room_id == -1`; the cell(s) at the threshold into the *next* room are `DOOR_CLOSED` and listed in the *current* room's `door_cells`. Obstacles (3 columns in room 1, 2 in room 2, 4 in room 3, asymmetric placement) are `OBSTACLE` tiles with `room_id` equal to their room. Player start: top-left area of room 0; Room 0's Rat: opposite corner (mirrors `GDD_POC.md`'s original `Vector2i(1,1)`/`Vector2i(6,6)` convention if room 0's bounds are placed at grid origin).
 
@@ -159,7 +159,7 @@ git commit -m "feat: add deterministic 4-room dungeon data generator"
 - Modify: `tests/test_grid_manager.gd` (append; do not remove or alter existing checks)
 
 **Interfaces:**
-- Consumes: `TileData`, `GameTypes.TileType` (Task 1).
+- Consumes: `DungeonTileData`, `GameTypes.TileType` (Task 1).
 - Produces: `GridManager.load_dungeon(tiles: Dictionary, width: int, height: int) -> void`; `GridManager.get_tile_type(cell: Vector2i) -> GameTypes.TileType`; `GridManager.set_door_state(cell: Vector2i, open: bool) -> void`; `GridManager.has_line_of_sight(from: Vector2i, to: Vector2i) -> bool`. Existing public API (`manhattan_distance`, `grid_to_world`, `is_in_bounds`, `set_obstacle`, `set_occupied`, `is_cell_walkable`, `find_path`) keeps its current signatures and default (`_ready()`-only) behavior unchanged.
 
 - [ ] **Step 1: Write the failing tests** (append to `tests/test_grid_manager.gd`, before the final `gm.free(); quit(...)` lines)
@@ -171,12 +171,12 @@ gm_dungeon._ready()
 var tiles: Dictionary = {}
 for x in range(5):
     for y in range(3):
-        var t := TileData.new()
+        var t := DungeonTileData.new()
         t.room_id = 0
         t.tile_type = GameTypes.TileType.FLOOR
         tiles[Vector2i(x, y)] = t
 tiles[Vector2i(2, 1)].tile_type = GameTypes.TileType.WALL
-var door_tile := TileData.new()
+var door_tile := DungeonTileData.new()
 door_tile.room_id = -1
 door_tile.tile_type = GameTypes.TileType.DOOR_CLOSED
 tiles[Vector2i(4, 2)] = door_tile
@@ -186,13 +186,13 @@ h.check(gm_dungeon.is_in_bounds(Vector2i(4, 2)), "load_dungeon widens is_in_boun
 h.check(not gm_dungeon.is_in_bounds(Vector2i(5, 0)), "load_dungeon narrows is_in_bounds beyond the new width")
 h.check(not gm_dungeon.is_cell_walkable(Vector2i(2, 1)), "a WALL tile is unwalkable after load_dungeon")
 h.check(not gm_dungeon.is_cell_walkable(Vector2i(4, 2)), "a DOOR_CLOSED tile is unwalkable")
-h.check(gm_dungeon.get_tile_type(Vector2i(4, 2)) == GameTypes.TileType.DOOR_CLOSED, "get_tile_type reflects the loaded TileData")
+h.check(gm_dungeon.get_tile_type(Vector2i(4, 2)) == GameTypes.TileType.DOOR_CLOSED, "get_tile_type reflects the loaded DungeonTileData")
 
 gm_dungeon.set_door_state(Vector2i(4, 2), true)
 h.check(gm_dungeon.is_cell_walkable(Vector2i(4, 2)), "opening a door makes its cell walkable")
-h.check(gm_dungeon.get_tile_type(Vector2i(4, 2)) == GameTypes.TileType.DOOR_OPEN, "opening a door updates its TileData.tile_type")
+h.check(gm_dungeon.get_tile_type(Vector2i(4, 2)) == GameTypes.TileType.DOOR_OPEN, "opening a door updates its DungeonTileData.tile_type")
 var path_through_open_door: Array[Vector2i] = gm_dungeon.find_path(Vector2i(0, 0), Vector2i(4, 2))
-h.check(not path_through_open_door.is_empty(), "AStarGrid2D is actually unsolid-ed, not just the TileData flag")
+h.check(not path_through_open_door.is_empty(), "AStarGrid2D is actually unsolid-ed, not just the DungeonTileData flag")
 
 gm_dungeon.set_door_state(Vector2i(4, 2), false)
 h.check(not gm_dungeon.is_cell_walkable(Vector2i(4, 2)), "re-closing a door blocks its cell again")
@@ -227,9 +227,9 @@ Expected: existing checks still PASS; new `load_dungeon`/`get_tile_type`/`set_do
 
 - [ ] **Step 3: Implement the four methods**
 
-Add `var _width: int = GameTypes.GRID_SIZE`, `var _height: int = GameTypes.GRID_SIZE`, `var tiles: Dictionary = {}` (keyed `Vector2i -> TileData`). Change `is_in_bounds` to compare against `_width`/`_height` instead of the `GameTypes.GRID_SIZE` literal (numerically identical for the existing default path, so untouched tests keep passing). `_ready()` stays otherwise unchanged.
+Add `var _width: int = GameTypes.GRID_SIZE`, `var _height: int = GameTypes.GRID_SIZE`, `var tiles: Dictionary = {}` (keyed `Vector2i -> DungeonTileData`). Change `is_in_bounds` to compare against `_width`/`_height` instead of the `GameTypes.GRID_SIZE` literal (numerically identical for the existing default path, so untouched tests keep passing). `_ready()` stays otherwise unchanged.
 
-`load_dungeon(tiles, width, height)`: reset `_obstacle_cells`/`_occupied_cells`/`tiles`, set `_width`/`_height`, rebuild `_astar_grid.region`, store `tiles`, then for every cell whose `TileData.tile_type` is `WALL`, `OBSTACLE`, or `DOOR_CLOSED`, call `set_obstacle(cell, true)`.
+`load_dungeon(tiles, width, height)`: reset `_obstacle_cells`/`_occupied_cells`/`tiles`, set `_width`/`_height`, rebuild `_astar_grid.region`, store `tiles`, then for every cell whose `DungeonTileData.tile_type` is `WALL`, `OBSTACLE`, or `DOOR_CLOSED`, call `set_obstacle(cell, true)`.
 
 `get_tile_type(cell)`: `tiles[cell].tile_type if tiles.has(cell) else GameTypes.TileType.WALL`.
 
@@ -627,8 +627,8 @@ git commit -m "refactor: CombatManager multi-enemy active_enemies queue and room
 - Test: `tests/test_dungeon_manager.gd`
 
 **Interfaces:**
-- Consumes: `RoomData`, `TileData`, `DungeonGenerator` (Task 1), `GridManager.load_dungeon`/`set_door_state` (Task 2).
-- Produces: `DungeonManager.load(grid_manager: GridManager) -> Vector2i` (runs `DungeonGenerator`, calls `grid_manager.load_dungeon`, stores `rooms`/`tiles`, returns `player_start`); `DungeonManager.rooms: Array[RoomData]`; `DungeonManager.tiles: Dictionary` (`Vector2i -> TileData`, the same dictionary passed to `grid_manager.load_dungeon`); `DungeonManager.room_id_at(cell: Vector2i) -> int`; `DungeonManager.check_room_trigger(player_cell: Vector2i) -> RoomData` (returns the room at `player_cell` if its `room_id >= 0`, it isn't `cleared`, and it has at least one enemy spawn, else `null`); `DungeonManager.on_room_cleared(room_id: int) -> void` (marks that room `cleared = true` and opens every cell in its `door_cells` via `grid_manager.set_door_state(cell, true)`); `DungeonManager.try_collect_pickup(cell: Vector2i) -> String` (returns the `pickup_item` at `cell` and clears it to `""`, or `""` if none/already collected); `DungeonManager.mark_discovered(room_id: int) -> void`.
+- Consumes: `RoomData`, `DungeonTileData`, `DungeonGenerator` (Task 1), `GridManager.load_dungeon`/`set_door_state` (Task 2).
+- Produces: `DungeonManager.load(grid_manager: GridManager) -> Vector2i` (runs `DungeonGenerator`, calls `grid_manager.load_dungeon`, stores `rooms`/`tiles`, returns `player_start`); `DungeonManager.rooms: Array[RoomData]`; `DungeonManager.tiles: Dictionary` (`Vector2i -> DungeonTileData`, the same dictionary passed to `grid_manager.load_dungeon`); `DungeonManager.room_id_at(cell: Vector2i) -> int`; `DungeonManager.check_room_trigger(player_cell: Vector2i) -> RoomData` (returns the room at `player_cell` if its `room_id >= 0`, it isn't `cleared`, and it has at least one enemy spawn, else `null`); `DungeonManager.on_room_cleared(room_id: int) -> void` (marks that room `cleared = true` and opens every cell in its `door_cells` via `grid_manager.set_door_state(cell, true)`); `DungeonManager.try_collect_pickup(cell: Vector2i) -> String` (returns the `pickup_item` at `cell` and clears it to `""`, or `""` if none/already collected); `DungeonManager.mark_discovered(room_id: int) -> void`.
 
 - [ ] **Step 1: Write the failing tests**
 
