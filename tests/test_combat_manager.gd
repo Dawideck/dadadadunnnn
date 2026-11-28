@@ -29,7 +29,7 @@ func _init() -> void:
 	h.check(cm3.check_aggro(Vector2i(0, 6), Vector2i(6, 6)) == false, "manhattan exactly 6 does not trigger")
 
 	var cm4 := CombatManager.new(); cm4.grid_manager = gm
-	cm4.player = PlayerController.new(); cm4.rat = EnemyAI.new()
+	cm4.player = PlayerController.new(); cm4.active_enemies = [EnemyAI.new()]
 	cm4.player.current_ap = 4; cm4.player.potion_charges = 1; cm4.player.current_hp = 20
 	cm4.state = GameTypes.GameState.COMBAT_PLAYER_TURN
 	cm4.turn_phase = GameTypes.PlayerTurnPhase.AWAITING_BEAT_CONFIRM
@@ -47,8 +47,9 @@ func _init() -> void:
 	var cm5 := CombatManager.new()
 	cm5.grid_manager = gm5
 	cm5.player = PlayerController.new()
-	cm5.rat = EnemyAI.new()
-	cm5.rat.grid_position = Vector2i(5, 5)
+	var rat5 := EnemyAI.new()
+	rat5.grid_position = Vector2i(5, 5)
+	cm5.active_enemies = [rat5]
 	cm5.player.grid_position = Vector2i(0, 0)
 	cm5.turn_phase = GameTypes.PlayerTurnPhase.AWAITING_BEAT_CONFIRM
 	cm5.state = GameTypes.GameState.COMBAT_ENEMY_TURN
@@ -61,12 +62,12 @@ func _init() -> void:
 	var cm6 := CombatManager.new()
 	cm6.grid_manager = gm6
 	cm6.player = PlayerController.new()
-	cm6.rat = EnemyAI.new()
+	cm6.active_enemies = [EnemyAI.new()]
+	cm6.active_enemies[0].grid_position = Vector2i(1, 0)
 	cm6.player.grid_position = Vector2i(0, 0)
-	cm6.rat.grid_position = Vector2i(1, 0)
 	cm6.player.guarded = true
 	cm6.player.current_hp = 20
-	cm6.state = GameTypes.GameState.COMBAT_ENEMY_TURN
+	cm6.start_room_combat(0, cm6.active_enemies, false)
 	cm6.run_enemy_turn()
 	h.check(cm6.player.current_hp == 18, "guarded rat attack deals exactly 2 damage (20 -> 18), not double-halved to 1")
 
@@ -76,9 +77,9 @@ func _init() -> void:
 	var cm7 := CombatManager.new()
 	cm7.grid_manager = gm7
 	cm7.player = PlayerController.new()
-	cm7.rat = EnemyAI.new()
+	cm7.active_enemies = [EnemyAI.new()]
 	cm7.player.grid_position = Vector2i(2, 3)
-	cm7.rat.grid_position = Vector2i(6, 6)
+	cm7.active_enemies[0].grid_position = Vector2i(6, 6)
 	cm7.pending_action = GameTypes.ActionType.MOVE
 	cm7.turn_phase = GameTypes.PlayerTurnPhase.SELECTING_TARGET
 	var rejected: bool = cm7.select_target(Vector2i(3, 3))
@@ -94,7 +95,7 @@ func _init() -> void:
 	var cm8 := CombatManager.new()
 	cm8.grid_manager = gm
 	cm8.player = PlayerController.new()
-	cm8.rat = EnemyAI.new()
+	cm8.active_enemies = [EnemyAI.new()]
 	cm8.player.potion_charges = 0
 	var item_result: bool = cm8.select_action(GameTypes.ActionType.ITEM)
 	h.check(item_result == false, "select_action(ITEM) returns false when potion_charges == 0")
@@ -104,7 +105,7 @@ func _init() -> void:
 	var cm9 := CombatManager.new()
 	cm9.grid_manager = gm
 	cm9.player = PlayerController.new()
-	cm9.rat = EnemyAI.new()
+	cm9.active_enemies = [EnemyAI.new()]
 	cm9.state = GameTypes.GameState.COMBAT_PLAYER_TURN
 	cm9.turn_phase = GameTypes.PlayerTurnPhase.SELECTING_TARGET
 	cm9.end_player_turn()
@@ -124,14 +125,15 @@ func _init() -> void:
 	var cm10 := CombatManager.new()
 	cm10.grid_manager = gm10
 	cm10.player = PlayerController.new()
-	cm10.rat = EnemyAI.new()
+	var rat10 := EnemyAI.new()
 	cm10.player.grid_position = Vector2i(0, 0)
-	cm10.rat.grid_position = Vector2i(3, 0)
-	var rat_cell_before: Vector2i = cm10.rat.grid_position
-	h.check(cm10.check_aggro(cm10.player.grid_position, cm10.rat.grid_position) == true, "check_aggro triggers at distance 3 (<= AGGRO_RANGE 5)")
+	rat10.grid_position = Vector2i(3, 0)
+	cm10.active_enemies = [rat10]
+	var rat_cell_before: Vector2i = rat10.grid_position
+	h.check(cm10.check_aggro(cm10.player.grid_position, rat10.grid_position) == true, "check_aggro triggers at distance 3 (<= AGGRO_RANGE 5)")
 	h.check(cm10.state == GameTypes.GameState.COMBAT_PLAYER_TURN, "check_aggro moved state to COMBAT_PLAYER_TURN")
 	cm10.run_enemy_turn()
-	h.check(cm10.rat.grid_position != rat_cell_before, "rat actually moves toward the player after aggro occupies its own cell (find_path-from-occupied-cell fix)")
+	h.check(rat10.grid_position != rat_cell_before, "rat actually moves toward the player after aggro occupies its own cell (find_path-from-occupied-cell fix)")
 
 	# Fix 3: select_action must reject an action the player can't afford
 	# (current_ap below ACTION_AP_COST), leaving pending_action/turn_phase
@@ -139,7 +141,7 @@ func _init() -> void:
 	var cm11 := CombatManager.new()
 	cm11.grid_manager = gm
 	cm11.player = PlayerController.new()
-	cm11.rat = EnemyAI.new()
+	cm11.active_enemies = [EnemyAI.new()]
 	cm11.player.current_ap = 1
 	var pending_action_before: GameTypes.ActionType = cm11.pending_action
 	var turn_phase_before: GameTypes.PlayerTurnPhase = cm11.turn_phase
@@ -147,5 +149,87 @@ func _init() -> void:
 	h.check(afford_result == false, "select_action(SPELL) returns false when current_ap (1) < its AP cost (3)")
 	h.check(cm11.pending_action == pending_action_before, "rejected select_action leaves pending_action untouched")
 	h.check(cm11.turn_phase == turn_phase_before, "rejected select_action leaves turn_phase untouched")
+
+	# --- Task 5: CombatManager multi-enemy queue ---
+
+	# Turn ordering: melee before ranged, stable within each group
+	var gm_order := GridManager.new(); gm_order._ready()
+	var cm_order := CombatManager.new()
+	cm_order.grid_manager = gm_order
+	cm_order.player = PlayerController.new()
+	var mage_a := ZombieMageAI.new(); mage_a.grid_position = Vector2i(5, 5)
+	var rat_a := EnemyAI.new(); rat_a.grid_position = Vector2i(2, 2)
+	var mage_b := ZombieMageAI.new(); mage_b.grid_position = Vector2i(6, 6)
+	var rat_b := EnemyAI.new(); rat_b.grid_position = Vector2i(3, 3)
+	cm_order.active_enemies = [mage_a, rat_a, mage_b, rat_b]
+	var order: Array[EnemyEntity] = cm_order.get_enemy_turn_order()
+	h.check(order == [rat_a, rat_b, mage_a, mage_b], "melee enemies act before ranged enemies, stable within each group")
+
+	# Room victory (not final) returns to EXPLORATION + room_cleared, not VICTORY
+	var gm_room := GridManager.new(); gm_room._ready()
+	var cm_room := CombatManager.new()
+	cm_room.grid_manager = gm_room
+	cm_room.player = PlayerController.new()
+	var weak_rat := EnemyAI.new()
+	weak_rat.grid_position = Vector2i(5, 5)
+	weak_rat.current_hp = 1
+	cm_room.start_room_combat(1, [weak_rat], false)
+	# Boxed in a single-element Array: GDScript lambdas capture outer locals by
+	# value, so a plain `var room_cleared_room_id: int` reassigned inside the
+	# connected lambda would never propagate back to this scope. The Array
+	# itself is captured by value, but it's a reference type, so mutating its
+	# element is visible here too.
+	var room_cleared_room_id: Array = [-99]
+	cm_room.room_cleared.connect(func(room_id: int) -> void: room_cleared_room_id[0] = room_id)
+	weak_rat.current_hp = 0
+	cm_room.check_victory_defeat()
+	h.check(cm_room.state == GameTypes.GameState.EXPLORATION, "clearing a non-final room returns to EXPLORATION, not VICTORY")
+	h.check(room_cleared_room_id[0] == 1, "room_cleared fires with the cleared room's id")
+
+	# Final room victory fires combat_ended(true) and VICTORY
+	var gm_final := GridManager.new(); gm_final._ready()
+	var cm_final := CombatManager.new()
+	cm_final.grid_manager = gm_final
+	cm_final.player = PlayerController.new()
+	var last_rat := EnemyAI.new()
+	last_rat.grid_position = Vector2i(5, 5)
+	cm_final.start_room_combat(3, [last_rat], true)
+	# Boxed for the same reason as room_cleared_room_id above.
+	var victory_fired: Array = [false]
+	cm_final.combat_ended.connect(func(victory: bool) -> void: victory_fired[0] = victory)
+	last_rat.current_hp = 0
+	cm_final.check_victory_defeat()
+	h.check(cm_final.state == GameTypes.GameState.VICTORY and victory_fired[0], "clearing the final room fires VICTORY + combat_ended(true)")
+
+	# DEFEAT mid-queue stops the remaining enemies from acting
+	var gm_interrupt := GridManager.new(); gm_interrupt._ready()
+	var cm_interrupt := CombatManager.new()
+	cm_interrupt.grid_manager = gm_interrupt
+	cm_interrupt.player = PlayerController.new()
+	cm_interrupt.player.grid_position = Vector2i(0, 0)
+	cm_interrupt.player.current_hp = 1
+	var killer_rat := EnemyAI.new()
+	killer_rat.grid_position = Vector2i(1, 0) # adjacent, attacks immediately for 4 dmg -> DEFEAT
+	var never_acts_rat := EnemyAI.new()
+	never_acts_rat.grid_position = Vector2i(5, 5)
+	var never_acts_pos_before: Vector2i = never_acts_rat.grid_position
+	cm_interrupt.start_room_combat(0, [killer_rat, never_acts_rat], false)
+	cm_interrupt.run_enemy_turn()
+	h.check(cm_interrupt.state == GameTypes.GameState.DEFEAT, "first enemy's attack causes DEFEAT")
+	h.check(never_acts_rat.grid_position == never_acts_pos_before, "the queue stops immediately: the second enemy never got its turn")
+
+	# Two adjacent enemies both move without either's stale occupancy blocking the other
+	var gm_multi := GridManager.new(); gm_multi._ready()
+	var cm_multi := CombatManager.new()
+	cm_multi.grid_manager = gm_multi
+	cm_multi.player = PlayerController.new()
+	cm_multi.player.grid_position = Vector2i(0, 0)
+	var rat_x := EnemyAI.new(); rat_x.grid_position = Vector2i(5, 5)
+	var rat_y := EnemyAI.new(); rat_y.grid_position = Vector2i(5, 6) # adjacent to rat_x
+	cm_multi.start_room_combat(0, [rat_x, rat_y], false)
+	var rat_x_before: Vector2i = rat_x.grid_position
+	var rat_y_before: Vector2i = rat_y.grid_position
+	cm_multi.run_enemy_turn()
+	h.check(rat_x.grid_position != rat_x_before or rat_y.grid_position != rat_y_before, "at least one adjacent enemy actually moved toward the player (no self-blocking)")
 
 	quit(h.finish())
