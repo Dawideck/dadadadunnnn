@@ -31,7 +31,6 @@ var _enemies_by_room: Dictionary[int, Array] = {}
 ## by _open_room_doors() once DungeonManager.on_room_cleared() unlocks them.
 var _door_gate_meshes: Dictionary[Vector2i, MeshInstance3D] = {}
 
-var _combat_started: bool = false
 var _pending_move_direction: Vector2i = Vector2i.ZERO
 
 
@@ -211,16 +210,20 @@ func _discover_room_at(cell: Vector2i) -> void:
 		enemy.visible = true
 
 
-## Starts the metronome exactly once, the first time combat begins, and hands
-## control to the (async) enemy-turn coroutine whenever CombatManager hands
-## control to it -- CombatManager deliberately never calls
-## run_single_enemy_turn()/finish_enemy_turn() itself.
+## Starts the metronome whenever a room's combat begins (start() is a no-op
+## if it's already running) and stops it the moment play returns to free
+## exploration, so it neither ticks silently in the background nor keeps
+## audibly clicking between rooms -- also hands control to the (async)
+## enemy-turn coroutine whenever CombatManager hands control to it --
+## CombatManager deliberately never calls run_single_enemy_turn()/
+## finish_enemy_turn() itself.
 func _on_state_changed(new_state: GameTypes.GameState) -> void:
-	if new_state == GameTypes.GameState.COMBAT_PLAYER_TURN and not _combat_started:
-		_combat_started = true
+	if new_state == GameTypes.GameState.COMBAT_PLAYER_TURN:
 		beat_manager.start()
 	elif new_state == GameTypes.GameState.COMBAT_ENEMY_TURN:
 		_run_enemy_turn_sequence()
+	elif new_state == GameTypes.GameState.EXPLORATION:
+		beat_manager.stop()
 
 
 ## Steps combat_manager.get_enemy_turn_order() one run_single_enemy_turn() at
