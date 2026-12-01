@@ -29,7 +29,13 @@ extends Control
 @onready var _end_panel: Panel = %EndPanel
 @onready var _result_label: Label = %ResultLabel
 @onready var _replay_button: Button = %ReplayButton
+@onready var _main_menu_button: Button = %MainMenuButton
 @onready var _hint_revert_timer: Timer = %HintRevertTimer
+
+## Victory/Defeat's "return to menu" target. change_scene_to_file discards
+## this whole scene tree (BeatManager, CombatManager, every entity), so no
+## combat/dungeon state survives into the next "Zacznij Rozgrywkę".
+const MAIN_MENU_SCENE_PATH: String = "res://scenes/ui/main_menu.tscn"
 
 var _combat_manager: CombatManager
 var _beat_manager: BeatManager
@@ -44,6 +50,7 @@ var _rooms_cleared: int = 0
 
 func _ready() -> void:
 	_replay_button.pressed.connect(_on_replay_pressed)
+	_main_menu_button.pressed.connect(_on_main_menu_pressed)
 	_attack_button.pressed.connect(_on_attack_pressed)
 	_defend_button.pressed.connect(_on_defend_pressed)
 	_spell_button.pressed.connect(_on_spell_pressed)
@@ -138,6 +145,10 @@ func _on_hint_revert_timeout() -> void:
 
 func _on_replay_pressed() -> void:
 	get_tree().reload_current_scene()
+
+
+func _on_main_menu_pressed() -> void:
+	get_tree().change_scene_to_file(MAIN_MENU_SCENE_PATH)
 
 
 func _on_attack_pressed() -> void:
