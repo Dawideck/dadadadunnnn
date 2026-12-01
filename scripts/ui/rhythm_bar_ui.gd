@@ -16,6 +16,11 @@ extends Control
 ## bar width derived from GameTypes.PERFECT_WINDOW_MS/GOOD_WINDOW_MS against one
 ## full beat interval, and (2) switching the pulse indicator's base color from a
 ## dim gray to bright white.
+##
+## The whole bar is only relevant while CombatManager is mid-encounter, so
+## connect_to_combat_manager() also wires state_changed to should_be_visible()
+## — a pure method so headless tests can exercise it against every
+## GameTypes.GameState value without a live scene tree.
 
 @onready var _pulse_indicator: ColorRect = %PulseIndicator
 @onready var _good_zone: ColorRect = %GoodZone
@@ -42,16 +47,30 @@ func connect_to_beat_manager(beat_manager: BeatManager) -> void:
 	beat_manager.hit_evaluated.connect(_on_hit_evaluated)
 
 
-## Wires turn_phase_changed only, so the confirm-window overlay brightens
-## exactly when CombatManager enters AWAITING_BEAT_CONFIRM.
+## Wires turn_phase_changed (confirm-window overlay brightens exactly when
+## CombatManager enters AWAITING_BEAT_CONFIRM) and state_changed (the bar
+## itself only shows during a COMBAT_* state).
 func connect_to_combat_manager(combat_manager: CombatManager) -> void:
 	combat_manager.turn_phase_changed.connect(_on_turn_phase_changed)
+	combat_manager.state_changed.connect(_on_state_changed)
+	visible = should_be_visible(combat_manager.state)
 
 
 func _on_beat_hit(_beat_index: int) -> void:
 	_pulse_indicator.modulate = Color(1.5, 1.5, 1.5, 1.0)
 	var tween: Tween = create_tween()
 	tween.tween_property(_pulse_indicator, "modulate", Color(1.0, 1.0, 1.0, 1.0), 0.2)
+
+
+## True while the rhythm bar is relevant, i.e. CombatManager is mid-encounter
+## (either side's turn) rather than exploring or showing a victory/defeat screen.
+func should_be_visible(state: GameTypes.GameState) -> bool:
+	return state == GameTypes.GameState.COMBAT_PLAYER_TURN \
+			or state == GameTypes.GameState.COMBAT_ENEMY_TURN
+
+
+func _on_state_changed(new_state: GameTypes.GameState) -> void:
+	visible = should_be_visible(new_state)
 
 
 func _on_turn_phase_changed(new_phase: GameTypes.PlayerTurnPhase) -> void:
