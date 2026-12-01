@@ -55,3 +55,16 @@ res://
 4. `GridEntity`, `ProceduralAnimator`, `PlayerController` oraz `EnemyAI` (szczur).
 5. `CombatManager` (maszyna stanów, dwuetapowy wybór akcji + celu i zatwierdzenie rytmiczne).
 6. `CombatHUD` i `RhythmBarUI` (paski HP, AP, przyciski akcji, wizualny pasek zbiegania się nut, komunikaty `PERFECT` / `GOOD` / `MISS` i ekran końca gry).
+
+## 7. GitHub Workflow
+
+Praca nad każdym GitHub Issue (zob. Milestones `M1`–`M4` w repozytorium) odbywa się wyłącznie według poniższego przepływu — nigdy bezpośrednio na `main`:
+
+1. **Branch:** Dla każdego issue utwórz dedykowaną gałąź z `main` o nazwie `feat/<numer-issue>-<slug>` (np. `feat/1-point-and-click-movement`).
+2. **Implementacja:** Zaimplementuj zakres issue na tej gałęzi, commitując inkrementalnie.
+3. **Weryfikacja:** Przed otwarciem PR uruchom pełny headless pakiet testów (`godot --headless --script res://tests/<nazwa>.gd` dla każdego pliku testowego) oraz bezgłowy boot projektu (`godot --headless --quit`) — wszystkie testy muszą przejść czysto (exit code 0, bez błędów parsowania/referencji) przed przejściem dalej.
+4. **Push:** Wypchnij gałąź do `origin` (`git push -u origin feat/<numer-issue>-<slug>`).
+5. **Pull Request:** Otwórz PR do `main` za pomocą `gh pr create`, z opisem zawierającym `Closes #<numer-issue>` (automatyczne zamknięcie issue po scaleniu).
+6. **Merge:** Po potwierdzeniu zielonych testów scal PR za pomocą `gh pr merge --squash --delete-branch` (squash merge + automatyczne usunięcie gałęzi zdalnej i lokalnej).
+
+Nigdy nie pomijaj kroku 3 (weryfikacja headless) i nigdy nie scalaj PR z niezielonym pakietem testów.
